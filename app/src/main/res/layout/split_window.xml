@@ -2,7 +2,8 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/colorSurfaceLight">
+    android:background="@drawable/bg_split_window"
+    android:clipToOutline="true">
 
     <LinearLayout
         android:id="@+id/window_content"
@@ -39,10 +40,5 @@
             android:text="点击选择应用"/>
 
     </LinearLayout>
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/colorBorder"/>
 
 </FrameLayout>

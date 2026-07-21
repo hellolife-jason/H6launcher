@@ -34,7 +34,7 @@ public class DividerView extends View {
         paint = new Paint();
         paint.setColor(Color.parseColor("#e94560"));
         paint.setStyle(Paint.Style.FILL);
-        setBackgroundColor(Color.parseColor("#2a2a4a"));
+        setBackgroundColor(Color.parseColor("#1a1a2e"));
     }
 
     @Override

@@ -1,14 +1,19 @@
 package com.example.h6launcher;
 
 import android.content.Context;
+import android.graphics.Outline;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
 public class SplitScreenLayout extends HorizontalScrollView {
+    private static final float CORNER_RADIUS_DP = 10f;
+
     private Context context;
     private LinearLayout container;
     private SplitWindowView[] windows;
@@ -17,6 +22,7 @@ public class SplitScreenLayout extends HorizontalScrollView {
     private float[] ratios = {0.5f, 0.5f};
     private int totalWidth;
     private OnWindowClickListener windowClickListener;
+    private float cornerRadiusPx;
 
     public SplitScreenLayout(Context context) {
         super(context);
@@ -39,9 +45,26 @@ public class SplitScreenLayout extends HorizontalScrollView {
     private void init() {
         setHorizontalScrollBarEnabled(false);
         setVerticalScrollBarEnabled(false);
-        
+
+        cornerRadiusPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, CORNER_RADIUS_DP, getResources().getDisplayMetrics());
+
+        // 圆角背景
+        setBackgroundResource(R.drawable.bg_split_screen);
+
+        // 将子视图裁剪到圆角轮廓，使分屏区域整体呈现圆角
+        setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+            }
+        });
+        setClipToOutline(true);
+
         container = new LinearLayout(context);
         container.setOrientation(LinearLayout.HORIZONTAL);
+        // 使用 MATCH_PARENT 保证内部容器填满分屏区域，
+        // 从而让各分屏窗口按 weight 比例合起来占满整个分屏区域
         addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 

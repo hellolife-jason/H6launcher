@@ -56,8 +56,6 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
         dockView.setOnHomeToggleListener(this::onHomeToggle);
         
         loadLastConfig();
-        
-        updateLayoutForDockPosition();
     }
 
     @Override
@@ -67,17 +65,11 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
     }
 
     private void applySettings() {
-        if (dockView == null || splitScreenLayout == null) {
+        if (splitScreenLayout == null) {
             return;
         }
         
-        int dockPosition = configManager.getDockPosition();
         int splitMode = configManager.getSplitMode();
-        
-        if (dockView.getPosition() != dockPosition) {
-            dockView.setPosition(dockPosition);
-            updateLayoutForDockPosition();
-        }
         
         if (splitScreenLayout.getSplitMode() != splitMode) {
             splitScreenLayout.setSplitMode(splitMode);
@@ -85,7 +77,6 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
     }
 
     private void initDock() {
-        dockView.setPosition(configManager.getDockPosition());
         dockView.setApps(getDefaultDockApps());
     }
 
@@ -302,58 +293,9 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
         }
     }
 
-    public void setDockPosition(int position) {
-        configManager.setDockPosition(position);
-        dockView.setPosition(position);
-        updateLayoutForDockPosition();
-    }
-
     public void setSplitMode(int mode) {
         configManager.setSplitMode(mode);
         splitScreenLayout.setSplitMode(mode);
-    }
-
-    private void updateLayoutForDockPosition() {
-        if (dockView == null || contentContainer == null) {
-            return;
-        }
-        
-        int position = configManager.getDockPosition();
-        RelativeLayout.LayoutParams dockParams = (RelativeLayout.LayoutParams) dockView.getLayoutParams();
-        RelativeLayout.LayoutParams containerParams = (RelativeLayout.LayoutParams) contentContainer.getLayoutParams();
-        
-        if (position == ConfigManager.DOCK_POSITION_LEFT) {
-            dockParams.width = 72;
-            dockParams.height = RelativeLayout.LayoutParams.MATCH_PARENT;
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT, 0);
-            
-            containerParams.width = RelativeLayout.LayoutParams.MATCH_PARENT;
-            containerParams.height = RelativeLayout.LayoutParams.MATCH_PARENT;
-            containerParams.addRule(RelativeLayout.RIGHT_OF, R.id.dock_view);
-            containerParams.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-            containerParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            containerParams.addRule(RelativeLayout.ABOVE, 0);
-        } else {
-            dockParams.width = RelativeLayout.LayoutParams.MATCH_PARENT;
-            dockParams.height = 72;
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-            dockParams.addRule(RelativeLayout.ALIGN_PARENT_TOP, 0);
-            
-            containerParams.width = RelativeLayout.LayoutParams.MATCH_PARENT;
-            containerParams.height = RelativeLayout.LayoutParams.MATCH_PARENT;
-            containerParams.addRule(RelativeLayout.ABOVE, R.id.dock_view);
-            containerParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
-            containerParams.addRule(RelativeLayout.ALIGN_PARENT_RIGHT);
-            containerParams.addRule(RelativeLayout.RIGHT_OF, 0);
-        }
-        
-        dockView.setLayoutParams(dockParams);
-        contentContainer.setLayoutParams(containerParams);
     }
 
     private class AppListAdapter extends BaseAdapter {

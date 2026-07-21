@@ -35,47 +35,6 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:padding="16dp"
-        android:background="@color/colorSurface">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/dock"
-            android:textSize="16sp"
-            android:textColor="@color/colorText"
-            android:layout_marginBottom="12dp"/>
-
-        <RadioGroup
-            android:id="@+id/dock_position_group"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <RadioButton
-                android:id="@+id/dock_left"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/dock_position_left"
-                android:textColor="@color/colorText"/>
-
-            <RadioButton
-                android:id="@+id/dock_bottom"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/dock_position_bottom"
-                android:textColor="@color/colorText"/>
-
-        </RadioGroup>
-
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="16dp"
         android:background="@color/colorSurface"
         android:layout_marginTop="8dp">
 

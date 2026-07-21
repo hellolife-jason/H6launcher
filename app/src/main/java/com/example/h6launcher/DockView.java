@@ -4,7 +4,6 @@ import android.content.Context;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -89,40 +88,6 @@ public class DockView extends LinearLayout {
 
     public void setPosition(int position) {
         this.position = position;
-        
-        removeAllViews();
-        
-        // 创建新的容器，避免视图层次问题
-        container = new LinearLayout(context);
-        
-        if (position == ConfigManager.DOCK_POSITION_LEFT) {
-            setOrientation(VERTICAL);
-            
-            scrollContainer = new ScrollView(context);
-            ((ScrollView) scrollContainer).setHorizontalScrollBarEnabled(false);
-            ((ScrollView) scrollContainer).setVerticalScrollBarEnabled(false);
-            container.setOrientation(VERTICAL);
-            
-            // 左侧布局：主页按钮固定在左下角（先添加scrollContainer，再添加toggleButton）
-            addView(scrollContainer, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
-            ((ScrollView) scrollContainer).addView(container, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
-            addView(toggleButton, new LayoutParams(LayoutParams.MATCH_PARENT, 64));
-        } else {
-            setOrientation(HORIZONTAL);
-            
-            scrollContainer = new HorizontalScrollView(context);
-            ((HorizontalScrollView) scrollContainer).setHorizontalScrollBarEnabled(false);
-            ((HorizontalScrollView) scrollContainer).setVerticalScrollBarEnabled(false);
-            container = new LinearLayout(context);
-            container.setOrientation(HORIZONTAL);
-            ((HorizontalScrollView) scrollContainer).addView(container, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT));
-            
-            // 底部布局：主页按钮位于左侧第一个
-            addView(toggleButton, new LayoutParams(64, LayoutParams.MATCH_PARENT));
-            addView(scrollContainer, new LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
-        }
-        
-        updateLayout();
     }
 
     public void setApps(List<AppInfo> apps) {

@@ -12,7 +12,6 @@ public class ConfigManager {
     private static final String TAG = "ConfigManager";
     private static final String PREF_NAME = "h6launcher_config";
     
-    private static final String KEY_DOCK_POSITION = "dock_position";
     private static final String KEY_SPLIT_MODE = "split_mode";
     private static final String KEY_CONFIG_1 = "config_1";
     private static final String KEY_CONFIG_2 = "config_2";
@@ -21,22 +20,11 @@ public class ConfigManager {
     
     private SharedPreferences preferences;
 
-    public static final int DOCK_POSITION_LEFT = 0;
-    public static final int DOCK_POSITION_BOTTOM = 1;
-    
     public static final int SPLIT_MODE_2 = 2;
     public static final int SPLIT_MODE_3 = 3;
 
     public ConfigManager(Context context) {
         preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE);
-    }
-
-    public int getDockPosition() {
-        return preferences.getInt(KEY_DOCK_POSITION, DOCK_POSITION_LEFT);
-    }
-
-    public void setDockPosition(int position) {
-        preferences.edit().putInt(KEY_DOCK_POSITION, position).apply();
     }
 
     public int getSplitMode() {

@@ -17,29 +17,14 @@ public class SettingsActivity extends Activity {
         
         configManager = H6LauncherApp.getInstance().getConfigManager();
         
-        RadioGroup dockPositionGroup = findViewById(R.id.dock_position_group);
         RadioGroup splitModeGroup = findViewById(R.id.split_mode_group);
         
-        int currentDockPosition = configManager.getDockPosition();
         int currentSplitMode = configManager.getSplitMode();
-        
-        dockPositionGroup.check(
-            currentDockPosition == ConfigManager.DOCK_POSITION_LEFT 
-                ? R.id.dock_left : R.id.dock_bottom
-        );
         
         splitModeGroup.check(
             currentSplitMode == ConfigManager.SPLIT_MODE_2 
                 ? R.id.split_2 : R.id.split_3
         );
-        
-        dockPositionGroup.setOnCheckedChangeListener((group, checkedId) -> {
-            configManager.setDockPosition(
-                checkedId == R.id.dock_left 
-                    ? ConfigManager.DOCK_POSITION_LEFT 
-                    : ConfigManager.DOCK_POSITION_BOTTOM
-            );
-        });
         
         splitModeGroup.setOnCheckedChangeListener((group, checkedId) -> {
             configManager.setSplitMode(

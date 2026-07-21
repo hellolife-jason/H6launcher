@@ -90,19 +90,29 @@ public class DividerView extends View {
             case MotionEvent.ACTION_DOWN:
                 isDragging = true;
                 getParent().requestDisallowInterceptTouchEvent(true);
+                if (listener != null) {
+                    listener.onDragStart(this);
+                }
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (isDragging && listener != null) {
-                    listener.onDrag(event.getRawX());
+                    listener.onDrag(this, event.getRawX());
                 }
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 isDragging = false;
                 getParent().requestDisallowInterceptTouchEvent(false);
+                if (listener != null) {
+                    listener.onDragEnd(this);
+                }
                 break;
         }
         return true;
+    }
+
+    public boolean isDragging() {
+        return isDragging;
     }
 
     public void setOnDragListener(OnDragListener listener) {
@@ -110,6 +120,8 @@ public class DividerView extends View {
     }
 
     public interface OnDragListener {
-        void onDrag(float rawX);
+        void onDragStart(DividerView divider);
+        void onDrag(DividerView divider, float rawX);
+        void onDragEnd(DividerView divider);
     }
 }

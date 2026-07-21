@@ -2,21 +2,19 @@ package com.example.h6launcher;
 
 import android.content.Context;
 import android.util.AttributeSet;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
-public class SplitScreenLayout extends HorizontalScrollView {
+public class SplitScreenLayout extends LinearLayout {
     private Context context;
-    private LinearLayout container;
     private SplitWindowView[] windows;
     private DividerView[] dividers;
     private int splitMode = 2;
     private float[] ratios = {0.5f, 0.5f};
-    private int totalWidth;
     private OnWindowClickListener windowClickListener;
+    private int draggingDividerIndex = -1;
+    private float[] dragStartRatios;
+    private int dividerWidth;
 
     public SplitScreenLayout(Context context) {
         super(context);
@@ -37,22 +35,21 @@ public class SplitScreenLayout extends HorizontalScrollView {
     }
 
     private void init() {
-        setHorizontalScrollBarEnabled(false);
-        setVerticalScrollBarEnabled(false);
-        
-        container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.HORIZONTAL);
-        addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        setOrientation(HORIZONTAL);
+        dividerWidth = (int) (getResources().getDisplayMetrics().density * 8);
     }
 
     public void setSplitMode(int mode) {
+        if (mode < 2 || mode > 3) {
+            mode = 2;
+        }
         this.splitMode = mode;
         ratios = new float[mode];
         float equalRatio = 1f / mode;
         for (int i = 0; i < mode; i++) {
             ratios[i] = equalRatio;
         }
-        updateLayout();
+        rebuildLayout();
     }
 
     public int getSplitMode() {
@@ -60,20 +57,26 @@ public class SplitScreenLayout extends HorizontalScrollView {
     }
 
     public void setRatios(float[] ratios) {
-        this.ratios = ratios;
-        updateLayout();
+        if (ratios == null || ratios.length != splitMode) return;
+        float sum = 0;
+        for (float r : ratios) sum += r;
+        if (sum <= 0) return;
+        this.ratios = new float[splitMode];
+        for (int i = 0; i < splitMode; i++) {
+            this.ratios[i] = ratios[i] / sum;
+        }
+        updateRatios();
     }
 
     public float[] getRatios() {
-        return ratios;
+        return ratios.clone();
     }
 
-    private void updateLayout() {
-        container.removeAllViews();
-        
+    private void rebuildLayout() {
+        removeAllViews();
         windows = new SplitWindowView[splitMode];
         dividers = new DividerView[splitMode - 1];
-        
+
         for (int i = 0; i < splitMode; i++) {
             windows[i] = new SplitWindowView(context);
             windows[i].setWindowIndex(i);
@@ -82,22 +85,53 @@ public class SplitScreenLayout extends HorizontalScrollView {
                     windowClickListener.onWindowClick(index);
                 }
             });
-            
+
             LinearLayout.LayoutParams windowParams = new LinearLayout.LayoutParams(
                 0, LayoutParams.MATCH_PARENT, ratios[i]
             );
-            container.addView(windows[i], windowParams);
-            
+            addView(windows[i], windowParams);
+
             if (i < splitMode - 1) {
                 dividers[i] = new DividerView(context);
-                dividers[i].setOnDragListener(this::handleDrag);
-                
+                final int index = i;
+                dividers[i].setOnDragListener(new DividerView.OnDragListener() {
+                    @Override
+                    public void onDragStart(DividerView divider) {
+                        draggingDividerIndex = index;
+                        dragStartRatios = SplitScreenLayout.this.ratios.clone();
+                    }
+
+                    @Override
+                    public void onDrag(DividerView divider, float rawX) {
+                        handleDrag(rawX);
+                    }
+
+                    @Override
+                    public void onDragEnd(DividerView divider) {
+                        draggingDividerIndex = -1;
+                        dragStartRatios = null;
+                    }
+                });
+
                 LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
-                    8, LayoutParams.MATCH_PARENT
+                    dividerWidth, LayoutParams.MATCH_PARENT
                 );
-                container.addView(dividers[i], dividerParams);
+                addView(dividers[i], dividerParams);
             }
         }
+    }
+
+    private void updateRatios() {
+        if (windows == null) return;
+        for (int i = 0; i < splitMode; i++) {
+            View child = getChildAt(i * 2);
+            if (child != null) {
+                LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) child.getLayoutParams();
+                params.weight = ratios[i];
+                child.setLayoutParams(params);
+            }
+        }
+        requestLayout();
     }
 
     public void setWindowConfig(int index, WindowConfig config) {
@@ -120,60 +154,42 @@ public class SplitScreenLayout extends HorizontalScrollView {
         return null;
     }
 
-    @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        totalWidth = MeasureSpec.getSize(widthMeasureSpec);
-    }
-
     private void handleDrag(float rawX) {
-        int dividerIndex = findDraggingDivider();
-        if (dividerIndex < 0) return;
-        
+        if (draggingDividerIndex < 0 || dragStartRatios == null) return;
+
         int[] location = new int[2];
         getLocationOnScreen(location);
         float relativeX = rawX - location[0];
-        
-        float newRatio = relativeX / totalWidth;
-        
+
+        int n = splitMode;
+        float totalDividerWidth = (n - 1) * dividerWidth;
+        float availableWidth = getWidth() - totalDividerWidth;
+        if (availableWidth <= 0) return;
+
+        float leftWindowsWidth = relativeX - draggingDividerIndex * dividerWidth - dividerWidth / 2f;
+        float leftPortion = leftWindowsWidth / availableWidth;
+
         float minRatio = 0.15f;
-        float maxRatio = 0.85f;
-        
-        float currentSum = 0;
-        for (int i = 0; i <= dividerIndex; i++) {
-            currentSum += ratios[i];
-        }
-        
-        float leftPortion = Math.max(minRatio, Math.min(maxRatio, newRatio));
+        float leftMin = minRatio * (draggingDividerIndex + 1);
+        float rightMin = minRatio * (n - draggingDividerIndex - 1);
+        leftPortion = Math.max(leftMin, Math.min(1 - rightMin, leftPortion));
+
         float rightPortion = 1 - leftPortion;
-        
+
         float leftSum = 0;
-        for (int i = 0; i <= dividerIndex; i++) {
-            leftSum += ratios[i];
+        for (int i = 0; i <= draggingDividerIndex; i++) {
+            leftSum += dragStartRatios[i];
         }
         float rightSum = 1 - leftSum;
-        
-        for (int i = 0; i <= dividerIndex; i++) {
-            ratios[i] = (ratios[i] / leftSum) * leftPortion;
-        }
-        for (int i = dividerIndex + 1; i < ratios.length; i++) {
-            ratios[i] = (ratios[i] / rightSum) * rightPortion;
-        }
-        
-        updateLayout();
-    }
 
-    private int findDraggingDivider() {
-        for (int i = 0; i < dividers.length; i++) {
-            if (isDividerDragging(dividers[i])) {
-                return i;
-            }
+        for (int i = 0; i <= draggingDividerIndex; i++) {
+            ratios[i] = leftSum > 0 ? (dragStartRatios[i] / leftSum) * leftPortion : leftPortion / (draggingDividerIndex + 1);
         }
-        return 0;
-    }
+        for (int i = draggingDividerIndex + 1; i < n; i++) {
+            ratios[i] = rightSum > 0 ? (dragStartRatios[i] / rightSum) * rightPortion : rightPortion / (n - draggingDividerIndex - 1);
+        }
 
-    private boolean isDividerDragging(DividerView divider) {
-        return true;
+        updateRatios();
     }
 
     public void setOnWindowClickListener(OnWindowClickListener listener) {

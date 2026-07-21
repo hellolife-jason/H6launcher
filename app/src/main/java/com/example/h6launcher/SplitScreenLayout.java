@@ -17,6 +17,7 @@ public class SplitScreenLayout extends HorizontalScrollView {
     private float[] ratios = {0.5f, 0.5f};
     private int totalWidth;
     private OnWindowClickListener windowClickListener;
+    private OnWindowAppLaunchListener windowAppLaunchListener;
 
     public SplitScreenLayout(Context context) {
         super(context);
@@ -83,10 +84,19 @@ public class SplitScreenLayout extends HorizontalScrollView {
                 }
             });
             
+            int marginPx = (int) (20 * context.getResources().getDisplayMetrics().density + 0.5f);
             LinearLayout.LayoutParams windowParams = new LinearLayout.LayoutParams(
                 0, LayoutParams.MATCH_PARENT, ratios[i]
             );
+            windowParams.setMargins(marginPx, marginPx, marginPx, marginPx);
             container.addView(windows[i], windowParams);
+
+            final int windowIndex = i;
+            windows[i].setOnAppLaunchListener((pkg, cls) -> {
+                if (windowAppLaunchListener != null) {
+                    windowAppLaunchListener.onWindowAppLaunch(windowIndex, pkg, cls);
+                }
+            });
             
             if (i < splitMode - 1) {
                 dividers[i] = new DividerView(context);
@@ -180,7 +190,15 @@ public class SplitScreenLayout extends HorizontalScrollView {
         this.windowClickListener = listener;
     }
 
+    public void setOnWindowAppLaunchListener(OnWindowAppLaunchListener listener) {
+        this.windowAppLaunchListener = listener;
+    }
+
     public interface OnWindowClickListener {
         void onWindowClick(int windowIndex);
+    }
+
+    public interface OnWindowAppLaunchListener {
+        void onWindowAppLaunch(int windowIndex, String packageName, String className);
     }
 }

@@ -48,6 +48,9 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
         contentContainer = findViewById(R.id.content_container);
         
         splitScreenLayout.setOnWindowClickListener(this);
+        splitScreenLayout.setOnWindowAppLaunchListener((windowIndex, packageName, className) -> {
+            launchAppInWindow(packageName, className, windowIndex);
+        });
         
         initDock();
         initSplitScreen();
@@ -221,25 +224,18 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
             Intent intent = pm.getLaunchIntentForPackage(packageName);
             if (intent != null) {
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                
+
                 View targetWindow = splitScreenLayout.getWindowView(windowIndex);
-                if (targetWindow != null) {
-                    int[] location = new int[2];
-                    targetWindow.getLocationOnScreen(location);
-                    android.graphics.Rect bounds = new android.graphics.Rect(
-                        location[0], 
-                        location[1], 
-                        location[0] + targetWindow.getWidth(), 
-                        location[1] + targetWindow.getHeight()
-                    );
-                    
+                if (targetWindow instanceof SplitWindowView) {
+                    android.graphics.Rect bounds = ((SplitWindowView) targetWindow).getWindowBounds();
+
                     ActivityOptions options = ActivityOptions.makeBasic();
                     options.setLaunchBounds(bounds);
                     startActivity(intent, options.toBundle());
                 } else {
                     startActivity(intent);
                 }
-                
+
                 Toast.makeText(this, "应用已启动", Toast.LENGTH_SHORT).show();
             } else {
                 Toast.makeText(this, "无法启动该应用", Toast.LENGTH_SHORT).show();

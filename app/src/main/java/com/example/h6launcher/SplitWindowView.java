@@ -1,7 +1,7 @@
 package com.example.h6launcher;
 
 import android.content.Context;
-import android.content.Intent;
+import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -14,6 +14,7 @@ public class SplitWindowView extends FrameLayout {
     private WindowConfig config;
     private int windowIndex;
     private OnWindowClickListener listener;
+    private OnAppLaunchListener appLaunchListener;
 
     public SplitWindowView(Context context) {
         super(context);
@@ -35,11 +36,16 @@ public class SplitWindowView extends FrameLayout {
 
     private void init() {
         LayoutInflater inflater = LayoutInflater.from(context);
-        View view = inflater.inflate(R.layout.split_window, this, true);
-        
-        view.findViewById(R.id.window_content).setOnClickListener(v -> {
+        inflater.inflate(R.layout.split_window, this, true);
+
+        setBackgroundResource(R.drawable.bg_rounded_window);
+        setClipToOutline(true);
+
+        findViewById(R.id.window_content).setOnClickListener(v -> {
             if (config != null && !config.isEmpty()) {
-                AppUtils.launchApp(context, config.getPackageName(), config.getClassName());
+                if (appLaunchListener != null) {
+                    appLaunchListener.onAppLaunch(config.getPackageName(), config.getClassName());
+                }
             } else if (listener != null) {
                 listener.onWindowClick(windowIndex);
             }
@@ -48,11 +54,11 @@ public class SplitWindowView extends FrameLayout {
 
     public void setWindowConfig(WindowConfig config) {
         this.config = config;
-        
+
         ImageView iconView = findViewById(R.id.window_icon);
         TextView labelView = findViewById(R.id.window_label);
         TextView placeholderView = findViewById(R.id.window_placeholder);
-        
+
         if (config != null && !config.isEmpty()) {
             iconView.setImageDrawable(getAppIcon(config.getPackageName()));
             labelView.setText(config.getLabel());
@@ -76,6 +82,21 @@ public class SplitWindowView extends FrameLayout {
         this.listener = listener;
     }
 
+    public void setOnAppLaunchListener(OnAppLaunchListener listener) {
+        this.appLaunchListener = listener;
+    }
+
+    public Rect getWindowBounds() {
+        int[] location = new int[2];
+        getLocationOnScreen(location);
+        return new Rect(
+                location[0],
+                location[1],
+                location[0] + getWidth(),
+                location[1] + getHeight()
+        );
+    }
+
     private android.graphics.drawable.Drawable getAppIcon(String packageName) {
         try {
             return context.getPackageManager().getApplicationIcon(packageName);
@@ -86,5 +107,9 @@ public class SplitWindowView extends FrameLayout {
 
     public interface OnWindowClickListener {
         void onWindowClick(int windowIndex);
+    }
+
+    public interface OnAppLaunchListener {
+        void onAppLaunch(String packageName, String className);
     }
 }

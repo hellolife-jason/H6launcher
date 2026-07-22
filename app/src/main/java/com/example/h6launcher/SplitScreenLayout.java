@@ -1,22 +1,26 @@
 package com.example.h6launcher;
 
 import android.content.Context;
+import android.graphics.Outline;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
 
-public class SplitScreenLayout extends HorizontalScrollView {
+public class SplitScreenLayout extends FrameLayout {
     private Context context;
-    private LinearLayout container;
-    private SplitWindowView[] windows;
-    private DividerView[] dividers;
-    private int splitMode = 2;
-    private float[] ratios = {0.5f, 0.5f};
-    private int totalWidth;
-    private OnWindowClickListener windowClickListener;
+    private SplitWindowView leftWindow;
+    private SplitWindowView rightWindow;
+    private View divider;
+    private float ratio = 0.5f;
+    private int marginPx;
+    private int dividerWidthPx;
+    private int cornerRadiusPx;
+    private boolean isDragging = false;
+    private float dragStartX;
+    private float dragStartRatio;
 
     public SplitScreenLayout(Context context) {
         super(context);
@@ -37,150 +41,106 @@ public class SplitScreenLayout extends HorizontalScrollView {
     }
 
     private void init() {
-        setHorizontalScrollBarEnabled(false);
-        setVerticalScrollBarEnabled(false);
-        
-        container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.HORIZONTAL);
-        addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-    }
+        marginPx = dpToPx(10);
+        dividerWidthPx = dpToPx(8);
+        cornerRadiusPx = dpToPx(10);
 
-    public void setSplitMode(int mode) {
-        this.splitMode = mode;
-        ratios = new float[mode];
-        float equalRatio = 1f / mode;
-        for (int i = 0; i < mode; i++) {
-            ratios[i] = equalRatio;
-        }
-        updateLayout();
-    }
+        leftWindow = new SplitWindowView(context);
+        rightWindow = new SplitWindowView(context);
 
-    public int getSplitMode() {
-        return splitMode;
-    }
+        applyRoundedCorners(leftWindow);
+        applyRoundedCorners(rightWindow);
 
-    public void setRatios(float[] ratios) {
-        this.ratios = ratios;
-        updateLayout();
-    }
+        divider = new View(context);
+        divider.setBackgroundColor(0xFFE94560);
 
-    public float[] getRatios() {
-        return ratios;
-    }
-
-    private void updateLayout() {
-        container.removeAllViews();
-        
-        windows = new SplitWindowView[splitMode];
-        dividers = new DividerView[splitMode - 1];
-        
-        for (int i = 0; i < splitMode; i++) {
-            windows[i] = new SplitWindowView(context);
-            windows[i].setWindowIndex(i);
-            windows[i].setOnWindowClickListener(index -> {
-                if (windowClickListener != null) {
-                    windowClickListener.onWindowClick(index);
-                }
-            });
-            
-            LinearLayout.LayoutParams windowParams = new LinearLayout.LayoutParams(
-                0, LayoutParams.MATCH_PARENT, ratios[i]
-            );
-            container.addView(windows[i], windowParams);
-            
-            if (i < splitMode - 1) {
-                dividers[i] = new DividerView(context);
-                dividers[i].setOnDragListener(this::handleDrag);
-                
-                LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
-                    8, LayoutParams.MATCH_PARENT
-                );
-                container.addView(dividers[i], dividerParams);
+        divider.setOnTouchListener((v, event) -> {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    isDragging = true;
+                    dragStartX = event.getRawX();
+                    dragStartRatio = ratio;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (isDragging) {
+                        float deltaX = event.getRawX() - dragStartX;
+                        int availableWidth = getWidth() - marginPx * 2 - dividerWidthPx;
+                        if (availableWidth > 0) {
+                            float deltaRatio = deltaX / availableWidth;
+                            float newRatio = dragStartRatio + deltaRatio;
+                            ratio = Math.max(0.2f, Math.min(0.8f, newRatio));
+                            requestLayout();
+                        }
+                    }
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    isDragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
             }
-        }
+            return false;
+        });
+
+        addView(leftWindow);
+        addView(rightWindow);
+        addView(divider);
     }
 
-    public void setWindowConfig(int index, WindowConfig config) {
-        if (windows != null && index >= 0 && index < windows.length) {
-            windows[index].setWindowConfig(config);
-        }
-    }
-
-    public WindowConfig getWindowConfig(int index) {
-        if (windows != null && index >= 0 && index < windows.length) {
-            return windows[index].getWindowConfig();
-        }
-        return null;
-    }
-
-    public View getWindowView(int index) {
-        if (windows != null && index >= 0 && index < windows.length) {
-            return windows[index];
-        }
-        return null;
+    private void applyRoundedCorners(View view) {
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadiusPx);
+            }
+        });
+        view.setClipToOutline(true);
     }
 
     @Override
-    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec);
-        totalWidth = MeasureSpec.getSize(widthMeasureSpec);
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        int totalWidth = right - left;
+        int totalHeight = bottom - top;
+
+        int availableWidth = totalWidth - marginPx * 2 - dividerWidthPx;
+        int leftWindowWidth = (int) (availableWidth * ratio);
+        int rightWindowWidth = availableWidth - leftWindowWidth;
+
+        // Left window: left margin, top margin, bottom margin
+        int leftWinLeft = marginPx;
+        int leftWinTop = marginPx;
+        int leftWinRight = leftWinLeft + leftWindowWidth;
+        int leftWinBottom = totalHeight - marginPx;
+        leftWindow.layout(leftWinLeft, leftWinTop, leftWinRight, leftWinBottom);
+
+        // Divider
+        int dividerLeft = leftWinRight;
+        int dividerTop = marginPx;
+        int dividerRight = dividerLeft + dividerWidthPx;
+        int dividerBottom = totalHeight - marginPx;
+        divider.layout(dividerLeft, dividerTop, dividerRight, dividerBottom);
+
+        // Right window: right margin, top margin, bottom margin
+        int rightWinLeft = dividerRight;
+        int rightWinTop = marginPx;
+        int rightWinRight = totalWidth - marginPx;
+        int rightWinBottom = totalHeight - marginPx;
+        rightWindow.layout(rightWinLeft, rightWinTop, rightWinRight, rightWinBottom);
     }
 
-    private void handleDrag(float rawX) {
-        int dividerIndex = findDraggingDivider();
-        if (dividerIndex < 0) return;
-        
-        int[] location = new int[2];
-        getLocationOnScreen(location);
-        float relativeX = rawX - location[0];
-        
-        float newRatio = relativeX / totalWidth;
-        
-        float minRatio = 0.15f;
-        float maxRatio = 0.85f;
-        
-        float currentSum = 0;
-        for (int i = 0; i <= dividerIndex; i++) {
-            currentSum += ratios[i];
-        }
-        
-        float leftPortion = Math.max(minRatio, Math.min(maxRatio, newRatio));
-        float rightPortion = 1 - leftPortion;
-        
-        float leftSum = 0;
-        for (int i = 0; i <= dividerIndex; i++) {
-            leftSum += ratios[i];
-        }
-        float rightSum = 1 - leftSum;
-        
-        for (int i = 0; i <= dividerIndex; i++) {
-            ratios[i] = (ratios[i] / leftSum) * leftPortion;
-        }
-        for (int i = dividerIndex + 1; i < ratios.length; i++) {
-            ratios[i] = (ratios[i] / rightSum) * rightPortion;
-        }
-        
-        updateLayout();
+    public float getRatio() {
+        return ratio;
     }
 
-    private int findDraggingDivider() {
-        for (int i = 0; i < dividers.length; i++) {
-            if (isDividerDragging(dividers[i])) {
-                return i;
-            }
-        }
-        return 0;
+    public void setRatio(float ratio) {
+        this.ratio = Math.max(0.2f, Math.min(0.8f, ratio));
+        requestLayout();
     }
 
-    private boolean isDividerDragging(DividerView divider) {
-        return true;
-    }
-
-    public void setOnWindowClickListener(OnWindowClickListener listener) {
-        this.windowClickListener = listener;
-    }
-
-    public interface OnWindowClickListener {
-        void onWindowClick(int windowIndex);
+    private int dpToPx(int dp) {
+        return (int) TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp,
+                context.getResources().getDisplayMetrics());
     }
 }

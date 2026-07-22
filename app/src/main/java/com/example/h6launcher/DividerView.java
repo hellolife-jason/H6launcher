@@ -5,13 +5,12 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.util.AttributeSet;
+import android.util.TypedValue;
 import android.view.MotionEvent;
 import android.view.View;
 
 public class DividerView extends View {
     private Paint paint;
-    private float handleWidth = 40;
-    private float handleHeight = 80;
     private OnDragListener listener;
     private boolean isDragging = false;
 
@@ -38,50 +37,29 @@ public class DividerView extends View {
     }
 
     @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = dpToPx(8);
+        setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec));
+    }
+
+    @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        
+
         float centerX = getWidth() / 2f;
         float centerY = getHeight() / 2f;
-        
-        canvas.drawRect(
-            centerX - handleWidth / 2,
-            centerY - handleHeight / 2,
-            centerX + handleWidth / 2,
-            centerY + handleHeight / 2,
-            paint
-        );
-        
-        paint.setColor(Color.WHITE);
-        float lineWidth = 24;
-        float lineHeight = 4;
-        float gap = 6;
-        
-        canvas.drawRect(
-            centerX - lineWidth / 2,
-            centerY - handleHeight / 4 - gap,
-            centerX + lineWidth / 2,
-            centerY - handleHeight / 4 - gap + lineHeight,
-            paint
-        );
-        
-        canvas.drawRect(
-            centerX - lineWidth / 2,
-            centerY - lineHeight / 2,
-            centerX + lineWidth / 2,
-            centerY + lineHeight / 2,
-            paint
-        );
-        
-        canvas.drawRect(
-            centerX - lineWidth / 2,
-            centerY + handleHeight / 4 + gap - lineHeight,
-            centerX + lineWidth / 2,
-            centerY + handleHeight / 4 + gap,
-            paint
-        );
-        
+
+        int handleWidth = dpToPx(2);
+        int handleHeight = dpToPx(40);
+
         paint.setColor(Color.parseColor("#e94560"));
+        canvas.drawRect(
+            centerX - handleWidth / 2f,
+            centerY - handleHeight / 2f,
+            centerX + handleWidth / 2f,
+            centerY + handleHeight / 2f,
+            paint
+        );
     }
 
     @Override
@@ -90,19 +68,19 @@ public class DividerView extends View {
             case MotionEvent.ACTION_DOWN:
                 isDragging = true;
                 getParent().requestDisallowInterceptTouchEvent(true);
-                break;
+                return true;
             case MotionEvent.ACTION_MOVE:
                 if (isDragging && listener != null) {
                     listener.onDrag(event.getRawX());
                 }
-                break;
+                return true;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
                 isDragging = false;
                 getParent().requestDisallowInterceptTouchEvent(false);
-                break;
+                return true;
         }
-        return true;
+        return super.onTouchEvent(event);
     }
 
     public void setOnDragListener(OnDragListener listener) {
@@ -111,5 +89,12 @@ public class DividerView extends View {
 
     public interface OnDragListener {
         void onDrag(float rawX);
+    }
+
+    private int dpToPx(int dp) {
+        return (int) TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, dp,
+            getResources().getDisplayMetrics()
+        );
     }
 }

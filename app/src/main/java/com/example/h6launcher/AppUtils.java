@@ -1,5 +1,7 @@
 package com.example.h6launcher;
 
+import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
@@ -20,34 +22,34 @@ public class AppUtils {
     public static List<AppInfo> getInstalledApps(Context context) {
         List<AppInfo> apps = new ArrayList<>();
         PackageManager pm = context.getPackageManager();
-        
+
         Intent mainIntent = new Intent(Intent.ACTION_MAIN, null);
         mainIntent.addCategory(Intent.CATEGORY_LAUNCHER);
-        
+
         List<ResolveInfo> resolveInfos = pm.queryIntentActivities(mainIntent, 0);
-        
+
         for (ResolveInfo info : resolveInfos) {
             try {
                 String packageName = info.activityInfo.packageName;
                 String className = info.activityInfo.name;
                 String label = info.loadLabel(pm).toString();
-                
+
                 if (label == null || label.isEmpty()) {
                     label = packageName;
                 }
-                
+
                 AppInfo appInfo = new AppInfo();
                 appInfo.setPackageName(packageName);
                 appInfo.setClassName(className);
                 appInfo.setLabel(label);
                 appInfo.setIcon(info.loadIcon(pm));
-                
+
                 apps.add(appInfo);
             } catch (Exception e) {
                 Log.e(TAG, "Error loading app info", e);
             }
         }
-        
+
         return apps;
     }
 
@@ -62,9 +64,13 @@ public class AppUtils {
         }
     }
 
-    public static void launchAppWithBounds(Context context, String packageName, String className, Rect bounds) {
+    public static boolean launchAppWithBounds(Context context, String packageName, String className, Rect bounds) {
+        Log.d(TAG, "launchAppWithBounds: " + packageName + " bounds=" + bounds);
         try {
-            ensureFreeformEnabled(context);
+            if (!isFreeformWindowEnabled(context)) {
+                Log.w(TAG, "Freeform window mode is NOT enabled, bounds will be ignored");
+                return false;
+            }
 
             Intent intent = new Intent();
             intent.setClassName(packageName, className);
@@ -74,27 +80,47 @@ public class AppUtils {
                 ActivityOptions options = ActivityOptions.makeBasic();
                 options.setLaunchBounds(bounds);
                 context.startActivity(intent, options.toBundle());
+                Log.d(TAG, "Launched " + packageName + " with bounds: " + bounds);
+                return true;
             } else {
                 context.startActivity(intent);
+                return false;
             }
         } catch (Exception e) {
             Log.e(TAG, "Failed to launch app with bounds: " + packageName, e);
             launchApp(context, packageName, className);
+            return false;
         }
     }
 
-    private static void ensureFreeformEnabled(Context context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                int current = Settings.Global.getInt(context.getContentResolver(), "enable_freeform_support", 0);
-                if (current != 1) {
-                    Settings.Global.putInt(context.getContentResolver(), "enable_freeform_support", 1);
-                    Settings.Global.putInt(context.getContentResolver(), "force_resizable_activities", 1);
-                    Log.d(TAG, "Freeform window mode enabled");
-                }
-            } catch (Exception e) {
-                Log.w(TAG, "Cannot enable freeform support: " + e.getMessage());
-            }
+    public static boolean isFreeformWindowEnabled(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false;
+        }
+        try {
+            int freeform = Settings.Global.getInt(context.getContentResolver(), "enable_freeform_support", 0);
+            return freeform == 1;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean enableFreeformMode(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            return false;
+        }
+        try {
+            Settings.Global.putInt(context.getContentResolver(), "enable_freeform_support", 1);
+            Settings.Global.putInt(context.getContentResolver(), "force_resizable_activities", 1);
+            Log.d(TAG, "Freeform window mode enabled successfully");
+            return true;
+        } catch (SecurityException e) {
+            Log.w(TAG, "No WRITE_SECURE_SETTINGS permission. Cannot enable freeform.");
+            Log.w(TAG, "Please run: adb shell settings put global enable_freeform_support 1");
+            return false;
+        } catch (Exception e) {
+            Log.w(TAG, "Cannot enable freeform: " + e.getMessage());
+            return false;
         }
     }
 

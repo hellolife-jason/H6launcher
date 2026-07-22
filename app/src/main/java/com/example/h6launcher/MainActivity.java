@@ -6,13 +6,16 @@ import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +32,7 @@ public class MainActivity extends Activity {
     private List<AppInfo> allApps;
     private ConfigManager configManager;
     private Handler handler = new Handler(Looper.getMainLooper());
+    private boolean freeformEnabled = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -46,6 +50,29 @@ public class MainActivity extends Activity {
         initSplitScreen();
 
         dockView.setOnHomeToggleListener(this::onHomeToggle);
+
+        ensureFreeform();
+    }
+
+    private void ensureFreeform() {
+        if (!AppUtils.isFreeformWindowEnabled(this)) {
+            boolean ok = AppUtils.enableFreeformMode(this);
+            if (ok) {
+                freeformEnabled = true;
+                Log.d(TAG, "Freeform mode enabled by app");
+            } else {
+                freeformEnabled = false;
+                Log.w(TAG, "Freeform mode NOT available. Apps will launch full-screen.");
+                handler.postDelayed(() -> {
+                    Toast.makeText(this,
+                        "自由窗口模式未开启，应用将全屏运行。\n请通过 adb 执行：\nadb shell settings put global enable_freeform_support 1",
+                        Toast.LENGTH_LONG).show();
+                }, 1000);
+            }
+        } else {
+            freeformEnabled = true;
+            Log.d(TAG, "Freeform mode already enabled");
+        }
     }
 
     private void initDock() {
@@ -57,41 +84,60 @@ public class MainActivity extends Activity {
             launchSplitApps();
         });
 
-        // Launch configured apps after layout is ready
-        splitScreenLayout.post(() -> {
-            launchSplitApps();
-        });
+        // Wait for layout to complete before launching apps
+        splitScreenLayout.getViewTreeObserver().addOnGlobalLayoutListener(
+            new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    splitScreenLayout.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    Log.d(TAG, "SplitScreenLayout layout ready, launching apps");
+                    launchSplitApps();
+                }
+            });
     }
 
     private void launchSplitApps() {
         if (splitScreenLayout.getVisibility() != View.VISIBLE) {
             return;
         }
-        if (splitScreenLayout.getWidth() == 0) {
+        if (splitScreenLayout.getWidth() <= 0 || splitScreenLayout.getHeight() <= 0) {
             return;
         }
 
-        // Small delay to ensure layout is complete
         handler.postDelayed(() -> {
             if (configManager.hasLeftApp()) {
                 Rect bounds = splitScreenLayout.getLeftWindowBounds();
+                Log.d(TAG, "Left window bounds: " + bounds + " freeform=" + freeformEnabled);
                 if (bounds.width() > 0 && bounds.height() > 0) {
-                    AppUtils.launchAppWithBounds(this,
-                            configManager.getLeftAppPackage(),
-                            configManager.getLeftAppClass(),
-                            bounds);
+                    if (freeformEnabled) {
+                        AppUtils.launchAppWithBounds(this,
+                                configManager.getLeftAppPackage(),
+                                configManager.getLeftAppClass(),
+                                bounds);
+                    } else {
+                        AppUtils.launchApp(this,
+                                configManager.getLeftAppPackage(),
+                                configManager.getLeftAppClass());
+                    }
                 }
             }
             if (configManager.hasRightApp()) {
                 Rect bounds = splitScreenLayout.getRightWindowBounds();
+                Log.d(TAG, "Right window bounds: " + bounds + " freeform=" + freeformEnabled);
                 if (bounds.width() > 0 && bounds.height() > 0) {
-                    AppUtils.launchAppWithBounds(this,
-                            configManager.getRightAppPackage(),
-                            configManager.getRightAppClass(),
-                            bounds);
+                    if (freeformEnabled) {
+                        AppUtils.launchAppWithBounds(this,
+                                configManager.getRightAppPackage(),
+                                configManager.getRightAppClass(),
+                                bounds);
+                    } else {
+                        AppUtils.launchApp(this,
+                                configManager.getRightAppPackage(),
+                                configManager.getRightAppClass());
+                    }
                 }
             }
-        }, 500);
+        }, 300);
     }
 
     private void initAppListView() {
@@ -129,7 +175,7 @@ public class MainActivity extends Activity {
                 startActivity(intent);
             }
         } catch (Exception e) {
-            android.util.Log.e(TAG, "Failed to launch app: " + app.getPackageName(), e);
+            Log.e(TAG, "Failed to launch app: " + app.getPackageName(), e);
         }
     }
 

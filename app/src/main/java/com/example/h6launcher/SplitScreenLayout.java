@@ -14,7 +14,6 @@ public class SplitScreenLayout extends FrameLayout {
     private SplitWindowView leftWindow;
     private SplitWindowView rightWindow;
     private View divider;
-    private View dividerTouchArea;
     private float ratio = 0.5f;
     private int marginPx;
     private int dividerWidthPx;
@@ -59,43 +58,9 @@ public class SplitScreenLayout extends FrameLayout {
         divider = new View(context);
         divider.setBackgroundColor(0xFFFFFFFF);
 
-        dividerTouchArea = new View(context);
-        dividerTouchArea.setBackgroundColor(0x00000000);
-
-        dividerTouchArea.setOnTouchListener((v, event) -> {
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                    isDragging = true;
-                    dragStartX = event.getRawX();
-                    dragStartRatio = ratio;
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                    return true;
-                case MotionEvent.ACTION_MOVE:
-                    if (isDragging) {
-                        float deltaX = event.getRawX() - dragStartX;
-                        int gapPx = dividerSpacingPx * 2 + dividerWidthPx;
-                        int availableWidth = getWidth() - marginPx * 2 - gapPx;
-                        if (availableWidth > 0) {
-                            float deltaRatio = deltaX / availableWidth;
-                            float newRatio = dragStartRatio + deltaRatio;
-                            ratio = Math.max(0.2f, Math.min(0.8f, newRatio));
-                            requestLayout();
-                        }
-                    }
-                    return true;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    isDragging = false;
-                    getParent().requestDisallowInterceptTouchEvent(false);
-                    return true;
-            }
-            return false;
-        });
-
         addView(leftWindow);
         addView(rightWindow);
         addView(divider);
-        addView(dividerTouchArea);
     }
 
     private void applyRoundedCorners(View view) {
@@ -138,13 +103,53 @@ public class SplitScreenLayout extends FrameLayout {
         int rightWinRight = totalWidth - marginPx;
         int rightWinBottom = totalHeight - marginPx;
         rightWindow.layout(rightWinLeft, rightWinTop, rightWinRight, rightWinBottom);
+    }
 
-        // Touch area: covers the full gap for easier dragging
-        int touchLeft = leftWinRight;
-        int touchTop = marginPx;
-        int touchRight = rightWinLeft;
-        int touchBottom = totalHeight - marginPx;
-        dividerTouchArea.layout(touchLeft, touchTop, touchRight, touchBottom);
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (getVisibility() != VISIBLE) {
+            return super.onTouchEvent(event);
+        }
+
+        float x = event.getX();
+        int leftWinRight = leftWindow.getRight();
+        int rightWinLeft = rightWindow.getLeft();
+
+        switch (event.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                if (x >= leftWinRight && x <= rightWinLeft) {
+                    isDragging = true;
+                    dragStartX = event.getRawX();
+                    dragStartRatio = ratio;
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (isDragging) {
+                    float deltaX = event.getRawX() - dragStartX;
+                    int gapPx = dividerSpacingPx * 2 + dividerWidthPx;
+                    int availableWidth = getWidth() - marginPx * 2 - gapPx;
+                    if (availableWidth > 0) {
+                        float deltaRatio = deltaX / availableWidth;
+                        float newRatio = dragStartRatio + deltaRatio;
+                        ratio = Math.max(0.2f, Math.min(0.8f, newRatio));
+                        requestLayout();
+                    }
+                    return true;
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (isDragging) {
+                    isDragging = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                    return true;
+                }
+                break;
+        }
+
+        return super.onTouchEvent(event);
     }
 
     public float getRatio() {

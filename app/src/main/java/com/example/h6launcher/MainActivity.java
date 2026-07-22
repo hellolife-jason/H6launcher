@@ -2,7 +2,10 @@ package com.example.h6launcher;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Rect;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -24,11 +27,15 @@ public class MainActivity extends Activity {
     private View appListView;
     private GridView appGrid;
     private List<AppInfo> allApps;
+    private ConfigManager configManager;
+    private Handler handler = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        configManager = H6LauncherApp.getInstance().getConfigManager();
 
         dockView = findViewById(R.id.dock_view);
         splitScreenLayout = findViewById(R.id.split_screen_layout);
@@ -36,12 +43,55 @@ public class MainActivity extends Activity {
 
         initDock();
         initAppListView();
+        initSplitScreen();
 
         dockView.setOnHomeToggleListener(this::onHomeToggle);
     }
 
     private void initDock() {
         dockView.setApps(getDefaultDockApps());
+    }
+
+    private void initSplitScreen() {
+        splitScreenLayout.setOnRatioChangeListener(ratio -> {
+            launchSplitApps();
+        });
+
+        // Launch configured apps after layout is ready
+        splitScreenLayout.post(() -> {
+            launchSplitApps();
+        });
+    }
+
+    private void launchSplitApps() {
+        if (splitScreenLayout.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        if (splitScreenLayout.getWidth() == 0) {
+            return;
+        }
+
+        // Small delay to ensure layout is complete
+        handler.postDelayed(() -> {
+            if (configManager.hasLeftApp()) {
+                Rect bounds = splitScreenLayout.getLeftWindowBounds();
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    AppUtils.launchAppWithBounds(this,
+                            configManager.getLeftAppPackage(),
+                            configManager.getLeftAppClass(),
+                            bounds);
+                }
+            }
+            if (configManager.hasRightApp()) {
+                Rect bounds = splitScreenLayout.getRightWindowBounds();
+                if (bounds.width() > 0 && bounds.height() > 0) {
+                    AppUtils.launchAppWithBounds(this,
+                            configManager.getRightAppPackage(),
+                            configManager.getRightAppClass(),
+                            bounds);
+                }
+            }
+        }, 500);
     }
 
     private void initAppListView() {
@@ -134,6 +184,7 @@ public class MainActivity extends Activity {
         }
         splitScreenLayout.setVisibility(View.VISIBLE);
         dockView.setHomeMode(true);
+        launchSplitApps();
     }
 
     private void showAppList() {

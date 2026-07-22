@@ -5,6 +5,7 @@
     android:orientation="vertical"
     android:background="@color/colorBackground">
 
+    <!-- Title bar -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -27,6 +28,57 @@
             android:textColor="@color/colorText"
             android:background="@color/colorSurfaceLight"
             android:onClick="onClose"/>
+
+    </LinearLayout>
+
+    <!-- Tab layout: left tabs + right content -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="horizontal">
+
+        <!-- Left tab bar -->
+        <LinearLayout
+            android:id="@+id/tab_bar"
+            android:layout_width="120dp"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:background="@color/colorSurface"
+            android:paddingTop="8dp">
+
+            <Button
+                android:id="@+id/tab_split_apps"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="分屏应用"
+                android:textColor="@color/colorText"
+                android:background="@color/colorPrimary"
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="8dp"
+                android:layout_marginBottom="4dp"
+                android:onClick="onTabClick"/>
+
+            <Button
+                android:id="@+id/tab_appearance"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="外观设置"
+                android:textColor="@color/colorTextSecondary"
+                android:background="@color/colorSurfaceLight"
+                android:layout_marginLeft="8dp"
+                android:layout_marginRight="8dp"
+                android:layout_marginBottom="4dp"
+                android:onClick="onTabClick"/>
+
+        </LinearLayout>
+
+        <!-- Right content area -->
+        <FrameLayout
+            android:id="@+id/tab_content"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@color/colorBackground"/>
 
     </LinearLayout>
 

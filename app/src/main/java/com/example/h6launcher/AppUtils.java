@@ -1,10 +1,12 @@
 package com.example.h6launcher;
 
+import android.app.ActivityOptions;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Rect;
 import android.util.Log;
 
 import java.util.ArrayList;
@@ -55,6 +57,20 @@ public class AppUtils {
             context.startActivity(intent);
         } catch (Exception e) {
             Log.e(TAG, "Failed to launch app: " + packageName, e);
+        }
+    }
+
+    public static void launchAppWithBounds(Context context, String packageName, String className, Rect bounds) {
+        try {
+            Intent intent = new Intent();
+            intent.setClassName(packageName, className);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+            ActivityOptions options = ActivityOptions.makeBasic();
+            options.setLaunchBounds(bounds);
+            context.startActivity(intent, options.toBundle());
+        } catch (Exception e) {
+            Log.e(TAG, "Failed to launch app with bounds: " + packageName, e);
+            launchApp(context, packageName, className);
         }
     }
 

@@ -2,6 +2,9 @@ package com.example.h6launcher;
 
 import android.content.Context;
 import android.graphics.Outline;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.AttributeSet;
 import android.util.TypedValue;
 import android.view.MotionEvent;
@@ -23,6 +26,12 @@ public class SplitScreenLayout extends FrameLayout {
     private boolean isDragging = false;
     private float dragStartX;
     private float dragStartRatio;
+    private OnRatioChangeListener ratioChangeListener;
+    private Handler handler = new Handler(Looper.getMainLooper());
+
+    public interface OnRatioChangeListener {
+        void onRatioChanged(float ratio);
+    }
 
     public SplitScreenLayout(Context context) {
         super(context);
@@ -144,6 +153,7 @@ public class SplitScreenLayout extends FrameLayout {
                 if (isDragging) {
                     isDragging = false;
                     getParent().requestDisallowInterceptTouchEvent(false);
+                    notifyRatioChanged();
                     return true;
                 }
                 break;
@@ -159,6 +169,36 @@ public class SplitScreenLayout extends FrameLayout {
     public void setRatio(float ratio) {
         this.ratio = Math.max(0.2f, Math.min(0.8f, ratio));
         requestLayout();
+    }
+
+    public void setOnRatioChangeListener(OnRatioChangeListener listener) {
+        this.ratioChangeListener = listener;
+    }
+
+    private void notifyRatioChanged() {
+        if (ratioChangeListener != null) {
+            handler.postDelayed(() -> {
+                if (ratioChangeListener != null) {
+                    ratioChangeListener.onRatioChanged(ratio);
+                }
+            }, 300);
+        }
+    }
+
+    public Rect getLeftWindowBounds() {
+        int[] location = new int[2];
+        leftWindow.getLocationOnScreen(location);
+        return new Rect(location[0], location[1],
+                location[0] + leftWindow.getWidth(),
+                location[1] + leftWindow.getHeight());
+    }
+
+    public Rect getRightWindowBounds() {
+        int[] location = new int[2];
+        rightWindow.getLocationOnScreen(location);
+        return new Rect(location[0], location[1],
+                location[0] + rightWindow.getWidth(),
+                location[1] + rightWindow.getHeight());
     }
 
     private int dpToPx(int dp) {

@@ -5,12 +5,10 @@ import android.util.AttributeSet;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 
-public class SplitScreenLayout extends HorizontalScrollView {
+public class SplitScreenLayout extends LinearLayout {
     private Context context;
-    private LinearLayout container;
     private SplitWindowView[] windows;
     private DividerView[] dividers;
     private int splitMode = 2;
@@ -37,12 +35,8 @@ public class SplitScreenLayout extends HorizontalScrollView {
     }
 
     private void init() {
-        setHorizontalScrollBarEnabled(false);
-        setVerticalScrollBarEnabled(false);
-        
-        container = new LinearLayout(context);
-        container.setOrientation(LinearLayout.HORIZONTAL);
-        addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        setOrientation(LinearLayout.HORIZONTAL);
+        setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
     public void setSplitMode(int mode) {
@@ -69,7 +63,7 @@ public class SplitScreenLayout extends HorizontalScrollView {
     }
 
     private void updateLayout() {
-        container.removeAllViews();
+        removeAllViews();
         
         windows = new SplitWindowView[splitMode];
         dividers = new DividerView[splitMode - 1];
@@ -86,7 +80,7 @@ public class SplitScreenLayout extends HorizontalScrollView {
             LinearLayout.LayoutParams windowParams = new LinearLayout.LayoutParams(
                 0, LayoutParams.MATCH_PARENT, ratios[i]
             );
-            container.addView(windows[i], windowParams);
+            addView(windows[i], windowParams);
             
             if (i < splitMode - 1) {
                 dividers[i] = new DividerView(context);
@@ -95,7 +89,7 @@ public class SplitScreenLayout extends HorizontalScrollView {
                 LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
                     8, LayoutParams.MATCH_PARENT
                 );
-                container.addView(dividers[i], dividerParams);
+                addView(dividers[i], dividerParams);
             }
         }
     }

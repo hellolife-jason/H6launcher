@@ -14,9 +14,12 @@ public class SplitScreenLayout extends FrameLayout {
     private SplitWindowView leftWindow;
     private SplitWindowView rightWindow;
     private View divider;
+    private View dividerTouchArea;
     private float ratio = 0.5f;
     private int marginPx;
     private int dividerWidthPx;
+    private int dividerHeightPx;
+    private int dividerSpacingPx;
     private int cornerRadiusPx;
     private boolean isDragging = false;
     private float dragStartX;
@@ -42,7 +45,9 @@ public class SplitScreenLayout extends FrameLayout {
 
     private void init() {
         marginPx = dpToPx(10);
-        dividerWidthPx = dpToPx(8);
+        dividerWidthPx = dpToPx(3);
+        dividerHeightPx = dpToPx(30);
+        dividerSpacingPx = dpToPx(5);
         cornerRadiusPx = dpToPx(10);
 
         leftWindow = new SplitWindowView(context);
@@ -52,9 +57,12 @@ public class SplitScreenLayout extends FrameLayout {
         applyRoundedCorners(rightWindow);
 
         divider = new View(context);
-        divider.setBackgroundColor(0xFFE94560);
+        divider.setBackgroundColor(0xFFFFFFFF);
 
-        divider.setOnTouchListener((v, event) -> {
+        dividerTouchArea = new View(context);
+        dividerTouchArea.setBackgroundColor(0x00000000);
+
+        dividerTouchArea.setOnTouchListener((v, event) -> {
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
                     isDragging = true;
@@ -65,7 +73,8 @@ public class SplitScreenLayout extends FrameLayout {
                 case MotionEvent.ACTION_MOVE:
                     if (isDragging) {
                         float deltaX = event.getRawX() - dragStartX;
-                        int availableWidth = getWidth() - marginPx * 2 - dividerWidthPx;
+                        int gapPx = dividerSpacingPx * 2 + dividerWidthPx;
+                        int availableWidth = getWidth() - marginPx * 2 - gapPx;
                         if (availableWidth > 0) {
                             float deltaRatio = deltaX / availableWidth;
                             float newRatio = dragStartRatio + deltaRatio;
@@ -86,6 +95,7 @@ public class SplitScreenLayout extends FrameLayout {
         addView(leftWindow);
         addView(rightWindow);
         addView(divider);
+        addView(dividerTouchArea);
     }
 
     private void applyRoundedCorners(View view) {
@@ -103,30 +113,38 @@ public class SplitScreenLayout extends FrameLayout {
         int totalWidth = right - left;
         int totalHeight = bottom - top;
 
-        int availableWidth = totalWidth - marginPx * 2 - dividerWidthPx;
+        int gapPx = dividerSpacingPx * 2 + dividerWidthPx;
+        int availableWidth = totalWidth - marginPx * 2 - gapPx;
         int leftWindowWidth = (int) (availableWidth * ratio);
         int rightWindowWidth = availableWidth - leftWindowWidth;
 
-        // Left window: left margin, top margin, bottom margin
+        // Left window
         int leftWinLeft = marginPx;
         int leftWinTop = marginPx;
         int leftWinRight = leftWinLeft + leftWindowWidth;
         int leftWinBottom = totalHeight - marginPx;
         leftWindow.layout(leftWinLeft, leftWinTop, leftWinRight, leftWinBottom);
 
-        // Divider
-        int dividerLeft = leftWinRight;
-        int dividerTop = marginPx;
+        // Divider: 3dp wide, 30dp tall, centered vertically, 5dp spacing from each window
+        int dividerLeft = leftWinRight + dividerSpacingPx;
+        int dividerTop = (totalHeight - dividerHeightPx) / 2;
         int dividerRight = dividerLeft + dividerWidthPx;
-        int dividerBottom = totalHeight - marginPx;
+        int dividerBottom = dividerTop + dividerHeightPx;
         divider.layout(dividerLeft, dividerTop, dividerRight, dividerBottom);
 
-        // Right window: right margin, top margin, bottom margin
-        int rightWinLeft = dividerRight;
+        // Right window
+        int rightWinLeft = dividerRight + dividerSpacingPx;
         int rightWinTop = marginPx;
         int rightWinRight = totalWidth - marginPx;
         int rightWinBottom = totalHeight - marginPx;
         rightWindow.layout(rightWinLeft, rightWinTop, rightWinRight, rightWinBottom);
+
+        // Touch area: covers the full gap for easier dragging
+        int touchLeft = leftWinRight;
+        int touchTop = marginPx;
+        int touchRight = rightWinLeft;
+        int touchBottom = totalHeight - marginPx;
+        dividerTouchArea.layout(touchLeft, touchTop, touchRight, touchBottom);
     }
 
     public float getRatio() {

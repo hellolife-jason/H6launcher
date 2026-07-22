@@ -13,6 +13,7 @@ public class SplitWindowView extends FrameLayout {
     private Context context;
     private WindowConfig config;
     private int windowIndex;
+    private int totalWindows = 1;
     private OnWindowClickListener listener;
 
     public SplitWindowView(Context context) {
@@ -70,6 +71,22 @@ public class SplitWindowView extends FrameLayout {
 
     public void setWindowIndex(int index) {
         this.windowIndex = index;
+    }
+
+    public void setTotalWindows(int total) {
+        this.totalWindows = total;
+    }
+
+    public void updateBackground() {
+        if (totalWindows == 1) {
+            setBackgroundResource(R.drawable.split_window_bg_single);
+        } else if (windowIndex == 0) {
+            setBackgroundResource(R.drawable.split_window_bg_left);
+        } else if (windowIndex == totalWindows - 1) {
+            setBackgroundResource(R.drawable.split_window_bg_right);
+        } else {
+            setBackgroundResource(R.drawable.split_window_bg_middle);
+        }
     }
 
     public void setOnWindowClickListener(OnWindowClickListener listener) {

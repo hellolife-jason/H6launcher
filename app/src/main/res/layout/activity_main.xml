@@ -3,7 +3,9 @@
     android:id="@+id/root_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/colorBackground">
+    android:background="@color/colorBackground"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <com.example.h6launcher.DockView
         android:id="@+id/dock_view"
@@ -18,12 +20,16 @@
         android:layout_height="match_parent"
         android:layout_toRightOf="@id/dock_view"
         android:layout_alignParentTop="true"
-        android:layout_alignParentBottom="true">
+        android:layout_alignParentBottom="true"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <com.example.h6launcher.SplitScreenLayout
             android:id="@+id/split_screen_layout"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"/>
+            android:layout_height="match_parent"
+            android:clipChildren="false"
+            android:clipToPadding="false"/>
 
     </FrameLayout>
 

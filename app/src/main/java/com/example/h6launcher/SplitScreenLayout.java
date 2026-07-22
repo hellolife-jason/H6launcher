@@ -39,9 +39,13 @@ public class SplitScreenLayout extends HorizontalScrollView {
     private void init() {
         setHorizontalScrollBarEnabled(false);
         setVerticalScrollBarEnabled(false);
+        setClipChildren(false);
+        setClipToPadding(false);
         
         container = new LinearLayout(context);
         container.setOrientation(LinearLayout.HORIZONTAL);
+        container.setClipChildren(false);
+        container.setClipToPadding(false);
         addView(container, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
     }
 
@@ -77,6 +81,8 @@ public class SplitScreenLayout extends HorizontalScrollView {
         for (int i = 0; i < splitMode; i++) {
             windows[i] = new SplitWindowView(context);
             windows[i].setWindowIndex(i);
+            windows[i].setTotalWindows(splitMode);
+            windows[i].updateBackground();
             windows[i].setOnWindowClickListener(index -> {
                 if (windowClickListener != null) {
                     windowClickListener.onWindowClick(index);
@@ -95,6 +101,8 @@ public class SplitScreenLayout extends HorizontalScrollView {
                 LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(
                     8, LayoutParams.MATCH_PARENT
                 );
+                dividerParams.topMargin = 10;
+                dividerParams.bottomMargin = 10;
                 container.addView(dividers[i], dividerParams);
             }
         }

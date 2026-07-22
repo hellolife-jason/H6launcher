@@ -3,9 +3,7 @@ package com.example.h6launcher;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.os.Bundle;
-import android.app.ActivityOptions;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
@@ -19,9 +17,8 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 
-public class MainActivity extends Activity implements SplitScreenLayout.OnWindowClickListener {
+public class MainActivity extends Activity {
     private static final String TAG = "MainActivity";
-    private static final int REQUEST_APP_SELECTOR = 1001;
     private static final String SETTINGS_PACKAGE_NAME = "com.example.h6launcher.settings";
     
     private RelativeLayout rootLayout;
@@ -31,7 +28,6 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
     private View appListView;
     private GridView appGrid;
     private ConfigManager configManager;
-    private int selectedWindowIndex = -1;
     private List<AppInfo> allApps;
     private AppListAdapter appListAdapter;
 
@@ -46,8 +42,6 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
         dockView = findViewById(R.id.dock_view);
         splitScreenLayout = findViewById(R.id.split_screen_layout);
         contentContainer = findViewById(R.id.content_container);
-        
-        splitScreenLayout.setOnWindowClickListener(this);
         
         initDock();
         initSplitScreen();
@@ -188,65 +182,6 @@ public class MainActivity extends Activity implements SplitScreenLayout.OnWindow
         List<WindowConfig> windows = config.getWindows();
         for (int i = 0; i < windows.size(); i++) {
             splitScreenLayout.setWindowConfig(i, windows.get(i));
-        }
-    }
-
-    @Override
-    public void onWindowClick(int windowIndex) {
-        selectedWindowIndex = windowIndex;
-        Intent intent = new Intent(this, AppSelectorActivity.class);
-        startActivityForResult(intent, REQUEST_APP_SELECTOR);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        
-        if (requestCode == REQUEST_APP_SELECTOR && resultCode == RESULT_OK && data != null) {
-            String packageName = data.getStringExtra("packageName");
-            String className = data.getStringExtra("className");
-            String label = data.getStringExtra("label");
-            
-            WindowConfig config = new WindowConfig(packageName, className, label);
-            splitScreenLayout.setWindowConfig(selectedWindowIndex, config);
-            
-            // 启动选中的应用
-            launchAppInWindow(packageName, className, selectedWindowIndex);
-        }
-    }
-    
-    private void launchAppInWindow(String packageName, String className, int windowIndex) {
-        try {
-            PackageManager pm = getPackageManager();
-            Intent intent = pm.getLaunchIntentForPackage(packageName);
-            if (intent != null) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                
-                View targetWindow = splitScreenLayout.getWindowView(windowIndex);
-                if (targetWindow != null) {
-                    int[] location = new int[2];
-                    targetWindow.getLocationOnScreen(location);
-                    android.graphics.Rect bounds = new android.graphics.Rect(
-                        location[0], 
-                        location[1], 
-                        location[0] + targetWindow.getWidth(), 
-                        location[1] + targetWindow.getHeight()
-                    );
-                    
-                    ActivityOptions options = ActivityOptions.makeBasic();
-                    options.setLaunchBounds(bounds);
-                    startActivity(intent, options.toBundle());
-                } else {
-                    startActivity(intent);
-                }
-                
-                Toast.makeText(this, "应用已启动", Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, "无法启动该应用", Toast.LENGTH_SHORT).show();
-            }
-        } catch (Exception e) {
-            android.util.Log.e(TAG, "Failed to launch app in window: " + packageName, e);
-            Toast.makeText(this, "启动应用失败", Toast.LENGTH_SHORT).show();
         }
     }
 

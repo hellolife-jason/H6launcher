@@ -206,4 +206,27 @@ public class SplitScreenLayout extends FrameLayout {
                 TypedValue.COMPLEX_UNIT_DIP, dp,
                 context.getResources().getDisplayMetrics());
     }
+
+    public int getGapPx() {
+        return dividerSpacingPx * 2 + dividerWidthPx;
+    }
+
+    public int getMarginPx() {
+        return marginPx;
+    }
+
+    /**
+     * Get the divider area in screen coordinates, expanded for easier touch.
+     */
+    public Rect getDividerScreenRect() {
+        int[] location = new int[2];
+        divider.getLocationOnScreen(location);
+        int touchPadding = dpToPx(20); // extra touch area on each side
+        return new Rect(
+                location[0] - touchPadding,
+                location[1] - dividerHeightPx / 2, // expand to full height for easier drag
+                location[0] + divider.getWidth() + touchPadding,
+                location[1] + divider.getHeight() + dividerHeightPx / 2
+        );
+    }
 }

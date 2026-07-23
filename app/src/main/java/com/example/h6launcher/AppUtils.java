@@ -3,6 +3,7 @@ package com.example.h6launcher;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.ActivityOptions;
+import android.app.ActivityManager.RecentTaskInfo;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -138,6 +139,84 @@ public class AppUtils {
             Log.w(TAG, "Cannot enable freeform: " + e.getMessage());
             return false;
         }
+    }
+
+    /**
+     * Find the task ID for a running package using AppTask list.
+     */
+    public static int findTaskId(Context context, String packageName) {
+        if (packageName == null) return -1;
+        ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return -1;
+        try {
+            List<ActivityManager.AppTask> tasks = am.getAppTasks();
+            for (ActivityManager.AppTask task : tasks) {
+                RecentTaskInfo info = task.getTaskInfo();
+                if (info.baseIntent != null && info.baseIntent.getComponent() != null) {
+                    if (packageName.equals(info.baseIntent.getComponent().getPackageName())) {
+                        return info.id;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "findTaskId failed: " + e.getMessage());
+        }
+        return -1;
+    }
+
+    /**
+     * Resize a running task using hidden API ActivityManager.resizeTask(int, Rect, int).
+     * resizeMode: 1 = RESIZE_MODE_SYSTEM
+     */
+    public static boolean resizeTask(Context context, int taskId, Rect bounds) {
+        if (taskId < 0 || bounds == null) return false;
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            Method method = ActivityManager.class.getMethod("resizeTask", int.class, Rect.class, int.class);
+            method.invoke(am, taskId, bounds, 1); // RESIZE_MODE_SYSTEM = 1
+            Log.d(TAG, "resizeTask: taskId=" + taskId + " bounds=" + bounds);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "resizeTask failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Move task to background using hidden API.
+     */
+    public static boolean moveTaskToBack(Context context, int taskId) {
+        if (taskId < 0) return false;
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            Method method = ActivityManager.class.getMethod("moveTaskToBack", int.class);
+            method.invoke(am, taskId);
+            Log.d(TAG, "moveTaskToBack: taskId=" + taskId);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "moveTaskToBack failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Check if a task is still running.
+     */
+    public static boolean isTaskRunning(Context context, int taskId) {
+        if (taskId < 0) return false;
+        ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+        if (am == null) return false;
+        try {
+            List<ActivityManager.AppTask> tasks = am.getAppTasks();
+            for (ActivityManager.AppTask task : tasks) {
+                if (task.getTaskInfo().id == taskId) {
+                    return true;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "isTaskRunning failed: " + e.getMessage());
+        }
+        return false;
     }
 
     public static boolean isSystemApp(ResolveInfo info) {

@@ -2,12 +2,15 @@ package com.example.h6launcher;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +30,8 @@ public class MainActivity extends Activity {
     private static final String TAG = "MainActivity";
     private static final String SETTINGS_PACKAGE_NAME = "com.example.h6launcher.settings";
     private static final int CAPTION_BAR_HEIGHT_DP = 32;
+    private static final int FRAME_CORNER_RADIUS_DP = 10;
+    private static final int FRAME_BORDER_WIDTH_DP = 2;
 
     private DockView dockView;
     private SplitScreenLayout splitScreenLayout;
@@ -49,8 +54,16 @@ public class MainActivity extends Activity {
     // Position check
     private Runnable positionCheckRunnable;
 
-    // Caption bar overlays (prevent dragging)
+    // WindowManager
     private WindowManager windowManager;
+
+    // Frame overlays (氢桌面悬浮容器: visual frame with rounded corners)
+    private View leftFrameOverlay;
+    private View rightFrameOverlay;
+    private WindowManager.LayoutParams leftFrameParams;
+    private WindowManager.LayoutParams rightFrameParams;
+
+    // Caption bar overlays (prevent dragging)
     private View leftCaptionOverlay;
     private View rightCaptionOverlay;
     private WindowManager.LayoutParams leftCaptionParams;
@@ -96,7 +109,7 @@ public class MainActivity extends Activity {
             refreshTaskIds();
             resizeRunningTasks();
             startPositionCheck();
-            addCaptionOverlays();
+            addAllOverlays();
         }
     }
 
@@ -110,7 +123,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         stopPositionCheck();
-        removeCaptionOverlays();
+        removeAllOverlays();
     }
 
     private void ensureFreeform() {
@@ -143,7 +156,7 @@ public class MainActivity extends Activity {
     private void initSplitScreen() {
         splitScreenLayout.setOnRatioChangeListener(ratio -> {
             resizeRunningTasks();
-            updateCaptionOverlays();
+            updateAllOverlays();
         });
 
         splitScreenLayout.getViewTreeObserver().addOnGlobalLayoutListener(
@@ -215,12 +228,12 @@ public class MainActivity extends Activity {
                     refreshTaskIds();
                     splitAppsLaunched = true;
                     startPositionCheck();
-                    addCaptionOverlays();
+                    addAllOverlays();
                 }, 800);
             } else {
                 splitAppsLaunched = true;
                 startPositionCheck();
-                addCaptionOverlays();
+                addAllOverlays();
             }
         }, 300);
     }
@@ -281,25 +294,140 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ==================== Caption Bar Overlays ====================
+    // ==================== Frame Overlays (氢桌面悬浮容器) ====================
+
+    private void addFrameOverlays() {
+        if (leftFrameOverlay != null || rightFrameOverlay != null) return;
+        if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
+
+        splitScreenLayout.post(() -> {
+            int cornerRadius = dpToPx(FRAME_CORNER_RADIUS_DP);
+            int borderWidth = dpToPx(FRAME_BORDER_WIDTH_DP);
+
+            // Left frame overlay
+            Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
+            if (leftBounds.width() > 0) {
+                leftFrameOverlay = new View(this);
+                GradientDrawable leftBg = new GradientDrawable();
+                leftBg.setShape(GradientDrawable.RECTANGLE);
+                leftBg.setCornerRadius(cornerRadius);
+                leftBg.setStroke(borderWidth, 0x33FFFFFF);
+                leftBg.setColor(Color.TRANSPARENT);
+                leftFrameOverlay.setBackground(leftBg);
+
+                leftFrameParams = new WindowManager.LayoutParams(
+                        leftBounds.width(),
+                        leftBounds.height(),
+                        leftBounds.left,
+                        leftBounds.top,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT
+                );
+                leftFrameParams.gravity = Gravity.TOP | Gravity.LEFT;
+                try {
+                    windowManager.addView(leftFrameOverlay, leftFrameParams);
+                    Log.d(TAG, "Left frame overlay added");
+                } catch (Exception e) {
+                    Log.w(TAG, "Left frame overlay failed: " + e.getMessage());
+                    leftFrameOverlay = null;
+                }
+            }
+
+            // Right frame overlay
+            Rect rightBounds = splitScreenLayout.getRightWindowBounds();
+            if (rightBounds.width() > 0) {
+                rightFrameOverlay = new View(this);
+                GradientDrawable rightBg = new GradientDrawable();
+                rightBg.setShape(GradientDrawable.RECTANGLE);
+                rightBg.setCornerRadius(cornerRadius);
+                rightBg.setStroke(borderWidth, 0x33FFFFFF);
+                rightBg.setColor(Color.TRANSPARENT);
+                rightFrameOverlay.setBackground(rightBg);
+
+                rightFrameParams = new WindowManager.LayoutParams(
+                        rightBounds.width(),
+                        rightBounds.height(),
+                        rightBounds.left,
+                        rightBounds.top,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT
+                );
+                rightFrameParams.gravity = Gravity.TOP | Gravity.LEFT;
+                try {
+                    windowManager.addView(rightFrameOverlay, rightFrameParams);
+                    Log.d(TAG, "Right frame overlay added");
+                } catch (Exception e) {
+                    Log.w(TAG, "Right frame overlay failed: " + e.getMessage());
+                    rightFrameOverlay = null;
+                }
+            }
+        });
+    }
+
+    private void updateFrameOverlays() {
+        if (leftFrameOverlay == null && rightFrameOverlay == null) return;
+
+        if (leftFrameOverlay != null && leftFrameParams != null) {
+            Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
+            leftFrameParams.x = leftBounds.left;
+            leftFrameParams.y = leftBounds.top;
+            leftFrameParams.width = leftBounds.width();
+            leftFrameParams.height = leftBounds.height();
+            try {
+                windowManager.updateViewLayout(leftFrameOverlay, leftFrameParams);
+            } catch (Exception e) {
+                Log.w(TAG, "Update left frame overlay failed: " + e.getMessage());
+            }
+        }
+
+        if (rightFrameOverlay != null && rightFrameParams != null) {
+            Rect rightBounds = splitScreenLayout.getRightWindowBounds();
+            rightFrameParams.x = rightBounds.left;
+            rightFrameParams.y = rightBounds.top;
+            rightFrameParams.width = rightBounds.width();
+            rightFrameParams.height = rightBounds.height();
+            try {
+                windowManager.updateViewLayout(rightFrameOverlay, rightFrameParams);
+            } catch (Exception e) {
+                Log.w(TAG, "Update right frame overlay failed: " + e.getMessage());
+            }
+        }
+    }
+
+    private void removeFrameOverlays() {
+        if (leftFrameOverlay != null) {
+            try { windowManager.removeView(leftFrameOverlay); } catch (Exception e) {}
+            leftFrameOverlay = null;
+            leftFrameParams = null;
+        }
+        if (rightFrameOverlay != null) {
+            try { windowManager.removeView(rightFrameOverlay); } catch (Exception e) {}
+            rightFrameOverlay = null;
+            rightFrameParams = null;
+        }
+    }
+
+    // ==================== Caption Bar Overlays (anti-drag) ====================
 
     private void addCaptionOverlays() {
         if (leftCaptionOverlay != null || rightCaptionOverlay != null) return;
         if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
 
         splitScreenLayout.post(() -> {
-            int captionH = (int) (CAPTION_BAR_HEIGHT_DP * getResources().getDisplayMetrics().density);
+            int captionH = dpToPx(CAPTION_BAR_HEIGHT_DP);
 
-            // Left caption overlay
             Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
             if (leftBounds.width() > 0) {
                 leftCaptionOverlay = new View(this);
                 leftCaptionOverlay.setBackgroundColor(0x00000000);
                 leftCaptionParams = new WindowManager.LayoutParams(
-                        leftBounds.width(),
-                        captionH,
-                        leftBounds.left,
-                        leftBounds.top,
+                        leftBounds.width(), captionH, leftBounds.left, leftBounds.top,
                         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -316,16 +444,12 @@ public class MainActivity extends Activity {
                 }
             }
 
-            // Right caption overlay
             Rect rightBounds = splitScreenLayout.getRightWindowBounds();
             if (rightBounds.width() > 0) {
                 rightCaptionOverlay = new View(this);
                 rightCaptionOverlay.setBackgroundColor(0x00000000);
                 rightCaptionParams = new WindowManager.LayoutParams(
-                        rightBounds.width(),
-                        captionH,
-                        rightBounds.left,
-                        rightBounds.top,
+                        rightBounds.width(), captionH, rightBounds.left, rightBounds.top,
                         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -346,7 +470,6 @@ public class MainActivity extends Activity {
 
     private void updateCaptionOverlays() {
         if (leftCaptionOverlay == null && rightCaptionOverlay == null) return;
-        int captionH = (int) (CAPTION_BAR_HEIGHT_DP * getResources().getDisplayMetrics().density);
 
         if (leftCaptionOverlay != null && leftCaptionParams != null) {
             Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
@@ -355,9 +478,7 @@ public class MainActivity extends Activity {
             leftCaptionParams.width = leftBounds.width();
             try {
                 windowManager.updateViewLayout(leftCaptionOverlay, leftCaptionParams);
-            } catch (Exception e) {
-                Log.w(TAG, "Update left caption overlay failed: " + e.getMessage());
-            }
+            } catch (Exception e) { /* ignore */ }
         }
 
         if (rightCaptionOverlay != null && rightCaptionParams != null) {
@@ -367,31 +488,38 @@ public class MainActivity extends Activity {
             rightCaptionParams.width = rightBounds.width();
             try {
                 windowManager.updateViewLayout(rightCaptionOverlay, rightCaptionParams);
-            } catch (Exception e) {
-                Log.w(TAG, "Update right caption overlay failed: " + e.getMessage());
-            }
+            } catch (Exception e) { /* ignore */ }
         }
     }
 
     private void removeCaptionOverlays() {
         if (leftCaptionOverlay != null) {
-            try {
-                windowManager.removeView(leftCaptionOverlay);
-            } catch (Exception e) {
-                Log.w(TAG, "Remove left caption overlay failed: " + e.getMessage());
-            }
+            try { windowManager.removeView(leftCaptionOverlay); } catch (Exception e) {}
             leftCaptionOverlay = null;
             leftCaptionParams = null;
         }
         if (rightCaptionOverlay != null) {
-            try {
-                windowManager.removeView(rightCaptionOverlay);
-            } catch (Exception e) {
-                Log.w(TAG, "Remove right caption overlay failed: " + e.getMessage());
-            }
+            try { windowManager.removeView(rightCaptionOverlay); } catch (Exception e) {}
             rightCaptionOverlay = null;
             rightCaptionParams = null;
         }
+    }
+
+    // ==================== Unified Overlay Management ====================
+
+    private void addAllOverlays() {
+        addFrameOverlays();
+        addCaptionOverlays();
+    }
+
+    private void updateAllOverlays() {
+        updateFrameOverlays();
+        updateCaptionOverlays();
+    }
+
+    private void removeAllOverlays() {
+        removeFrameOverlays();
+        removeCaptionOverlays();
     }
 
     // ==================== App List ====================
@@ -451,11 +579,8 @@ public class MainActivity extends Activity {
         List<AppInfo> dockApps = new ArrayList<>();
 
         String[] defaultPackages = {
-            "com.android.settings",
-            "com.android.contacts",
-            "com.android.dialer",
-            "com.android.music",
-            "com.android.camera"
+            "com.android.settings", "com.android.contacts",
+            "com.android.dialer", "com.android.music", "com.android.camera"
         };
 
         for (String pkg : defaultPackages) {
@@ -510,19 +635,19 @@ public class MainActivity extends Activity {
 
         if (needReload) {
             splitAppsLaunched = false;
-            removeCaptionOverlays();
+            removeAllOverlays();
             launchSplitApps();
         } else {
             resizeRunningTasks();
             startPositionCheck();
-            addCaptionOverlays();
+            addAllOverlays();
         }
     }
 
     private void showAppList() {
         splitScreenLayout.setVisibility(View.GONE);
         stopPositionCheck();
-        removeCaptionOverlays();
+        removeAllOverlays();
 
         if (appListView.getParent() == null) {
             contentContainer.addView(appListView, new FrameLayout.LayoutParams(
@@ -538,21 +663,21 @@ public class MainActivity extends Activity {
         startActivity(intent);
     }
 
+    private int dpToPx(int dp) {
+        return (int) TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, dp,
+                getResources().getDisplayMetrics());
+    }
+
     private class AppListAdapter extends BaseAdapter {
         @Override
-        public int getCount() {
-            return allApps.size();
-        }
+        public int getCount() { return allApps.size(); }
 
         @Override
-        public Object getItem(int position) {
-            return allApps.get(position);
-        }
+        public Object getItem(int position) { return allApps.get(position); }
 
         @Override
-        public long getItemId(int position) {
-            return position;
-        }
+        public long getItemId(int position) { return position; }
 
         @Override
         public View getView(int position, View convertView, ViewGroup parent) {
@@ -560,14 +685,11 @@ public class MainActivity extends Activity {
             if (view == null) {
                 view = getLayoutInflater().inflate(R.layout.app_item, parent, false);
             }
-
             ImageView iconView = view.findViewById(R.id.app_icon);
             TextView labelView = view.findViewById(R.id.app_label);
-
             AppInfo app = allApps.get(position);
             iconView.setImageDrawable(app.getIcon());
             labelView.setText(app.getLabel());
-
             return view;
         }
     }

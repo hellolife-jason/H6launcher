@@ -1,13 +1,15 @@
-apply plugin: 'com.android.application'
+plugins {
+    id 'com.android.application'
+}
 
 android {
-    compileSdkVersion 28
-    buildToolsVersion "28.0.3"
+    namespace 'com.example.h6launcher'
+    compileSdkVersion 34
 
     defaultConfig {
         applicationId "com.example.h6launcher"
         minSdkVersion 28
-        targetSdkVersion 28
+        targetSdkVersion 34
         versionCode 1
         versionName "1.0"
         multiDexEnabled true

@@ -2,14 +2,17 @@ package com.example.h6launcher;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -23,6 +26,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final String TAG = "MainActivity";
     private static final String SETTINGS_PACKAGE_NAME = "com.example.h6launcher.settings";
+    private static final int CAPTION_BAR_HEIGHT_DP = 32;
 
     private DockView dockView;
     private SplitScreenLayout splitScreenLayout;
@@ -39,11 +43,18 @@ public class MainActivity extends Activity {
     private int rightTaskId = -1;
     private boolean splitAppsLaunched = false;
 
-    // App list mode flag (to prevent onNewIntent from calling showDesktop)
+    // App list mode flag
     private boolean showingAppList = false;
 
-    // Periodic position check to prevent window dragging
+    // Position check
     private Runnable positionCheckRunnable;
+
+    // Caption bar overlays (prevent dragging)
+    private WindowManager windowManager;
+    private View leftCaptionOverlay;
+    private View rightCaptionOverlay;
+    private WindowManager.LayoutParams leftCaptionParams;
+    private WindowManager.LayoutParams rightCaptionParams;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,6 +62,7 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         configManager = H6LauncherApp.getInstance().getConfigManager();
+        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         dockView = findViewById(R.id.dock_view);
         splitScreenLayout = findViewById(R.id.split_screen_layout);
@@ -69,7 +81,6 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (showingAppList) {
-            // FLAG_ACTIVITY_REORDER_TO_FRONT brought us to front; stay in app list mode
             showingAppList = false;
             return;
         }
@@ -82,10 +93,10 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (splitAppsLaunched && dockView.isHomeMode()) {
-            // Ensure split apps are visible and positioned correctly
             refreshTaskIds();
             resizeRunningTasks();
             startPositionCheck();
+            addCaptionOverlays();
         }
     }
 
@@ -99,6 +110,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         stopPositionCheck();
+        removeCaptionOverlays();
     }
 
     private void ensureFreeform() {
@@ -109,7 +121,7 @@ public class MainActivity extends Activity {
                 Log.d(TAG, "Freeform mode enabled by app");
             } else {
                 freeformEnabled = false;
-                Log.w(TAG, "Freeform mode NOT available. Apps will launch full-screen.");
+                Log.w(TAG, "Freeform mode NOT available.");
                 handler.postDelayed(() -> {
                     Toast.makeText(this,
                         "需要开启自由窗口模式，请执行：\n"
@@ -131,6 +143,7 @@ public class MainActivity extends Activity {
     private void initSplitScreen() {
         splitScreenLayout.setOnRatioChangeListener(ratio -> {
             resizeRunningTasks();
+            updateCaptionOverlays();
         });
 
         splitScreenLayout.getViewTreeObserver().addOnGlobalLayoutListener(
@@ -169,7 +182,7 @@ public class MainActivity extends Activity {
                 String pkg = configManager.getLeftAppPackage();
                 leftTaskId = AppUtils.findTaskId(this, pkg);
                 if (leftTaskId < 0 || !AppUtils.isTaskRunning(this, leftTaskId)) {
-                    Rect bounds = splitScreenLayout.getLeftWindowSafeBounds();
+                    Rect bounds = splitScreenLayout.getLeftWindowBounds();
                     Log.d(TAG, "Launching left app: " + pkg + " bounds=" + bounds);
                     if (bounds.width() > 0 && bounds.height() > 0) {
                         AppUtils.launchAppWithBounds(this, pkg, configManager.getLeftAppClass(), bounds);
@@ -177,7 +190,7 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     Log.d(TAG, "Left app already running, taskId=" + leftTaskId);
-                    resizeTaskToBounds(leftTaskId, splitScreenLayout.getLeftWindowSafeBounds());
+                    resizeTaskToBounds(leftTaskId, splitScreenLayout.getLeftWindowBounds());
                 }
             }
 
@@ -185,7 +198,7 @@ public class MainActivity extends Activity {
                 String pkg = configManager.getRightAppPackage();
                 rightTaskId = AppUtils.findTaskId(this, pkg);
                 if (rightTaskId < 0 || !AppUtils.isTaskRunning(this, rightTaskId)) {
-                    Rect bounds = splitScreenLayout.getRightWindowSafeBounds();
+                    Rect bounds = splitScreenLayout.getRightWindowBounds();
                     Log.d(TAG, "Launching right app: " + pkg + " bounds=" + bounds);
                     if (bounds.width() > 0 && bounds.height() > 0) {
                         AppUtils.launchAppWithBounds(this, pkg, configManager.getRightAppClass(), bounds);
@@ -193,7 +206,7 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     Log.d(TAG, "Right app already running, taskId=" + rightTaskId);
-                    resizeTaskToBounds(rightTaskId, splitScreenLayout.getRightWindowSafeBounds());
+                    resizeTaskToBounds(rightTaskId, splitScreenLayout.getRightWindowBounds());
                 }
             }
 
@@ -202,10 +215,12 @@ public class MainActivity extends Activity {
                     refreshTaskIds();
                     splitAppsLaunched = true;
                     startPositionCheck();
+                    addCaptionOverlays();
                 }, 800);
             } else {
                 splitAppsLaunched = true;
                 startPositionCheck();
+                addCaptionOverlays();
             }
         }, 300);
     }
@@ -229,15 +244,15 @@ public class MainActivity extends Activity {
         handler.postDelayed(() -> {
             refreshTaskIds();
             if (leftTaskId >= 0) {
-                AppUtils.resizeTask(this, leftTaskId, splitScreenLayout.getLeftWindowSafeBounds());
+                AppUtils.resizeTask(this, leftTaskId, splitScreenLayout.getLeftWindowBounds());
             }
             if (rightTaskId >= 0) {
-                AppUtils.resizeTask(this, rightTaskId, splitScreenLayout.getRightWindowSafeBounds());
+                AppUtils.resizeTask(this, rightTaskId, splitScreenLayout.getRightWindowBounds());
             }
         }, 100);
     }
 
-    // ==================== Position Check (Prevent Window Dragging) ====================
+    // ==================== Position Check (100ms aggressive) ====================
 
     private void startPositionCheck() {
         stopPositionCheck();
@@ -245,25 +260,137 @@ public class MainActivity extends Activity {
             @Override
             public void run() {
                 if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
-                refreshTaskIds();
                 if (leftTaskId >= 0) {
                     AppUtils.resizeTask(MainActivity.this, leftTaskId,
-                            splitScreenLayout.getLeftWindowSafeBounds());
+                            splitScreenLayout.getLeftWindowBounds());
                 }
                 if (rightTaskId >= 0) {
                     AppUtils.resizeTask(MainActivity.this, rightTaskId,
-                            splitScreenLayout.getRightWindowSafeBounds());
+                            splitScreenLayout.getRightWindowBounds());
                 }
-                handler.postDelayed(this, 500);
+                handler.postDelayed(this, 100);
             }
         };
-        handler.postDelayed(positionCheckRunnable, 500);
+        handler.postDelayed(positionCheckRunnable, 100);
     }
 
     private void stopPositionCheck() {
         if (positionCheckRunnable != null) {
             handler.removeCallbacks(positionCheckRunnable);
             positionCheckRunnable = null;
+        }
+    }
+
+    // ==================== Caption Bar Overlays ====================
+
+    private void addCaptionOverlays() {
+        if (leftCaptionOverlay != null || rightCaptionOverlay != null) return;
+        if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
+
+        splitScreenLayout.post(() -> {
+            int captionH = (int) (CAPTION_BAR_HEIGHT_DP * getResources().getDisplayMetrics().density);
+
+            // Left caption overlay
+            Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
+            if (leftBounds.width() > 0) {
+                leftCaptionOverlay = new View(this);
+                leftCaptionOverlay.setBackgroundColor(0x00000000);
+                leftCaptionParams = new WindowManager.LayoutParams(
+                        leftBounds.width(),
+                        captionH,
+                        leftBounds.left,
+                        leftBounds.top,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT
+                );
+                leftCaptionParams.gravity = Gravity.TOP | Gravity.LEFT;
+                try {
+                    windowManager.addView(leftCaptionOverlay, leftCaptionParams);
+                    Log.d(TAG, "Left caption overlay added");
+                } catch (Exception e) {
+                    Log.w(TAG, "Left caption overlay failed: " + e.getMessage());
+                    leftCaptionOverlay = null;
+                }
+            }
+
+            // Right caption overlay
+            Rect rightBounds = splitScreenLayout.getRightWindowBounds();
+            if (rightBounds.width() > 0) {
+                rightCaptionOverlay = new View(this);
+                rightCaptionOverlay.setBackgroundColor(0x00000000);
+                rightCaptionParams = new WindowManager.LayoutParams(
+                        rightBounds.width(),
+                        captionH,
+                        rightBounds.left,
+                        rightBounds.top,
+                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT
+                );
+                rightCaptionParams.gravity = Gravity.TOP | Gravity.LEFT;
+                try {
+                    windowManager.addView(rightCaptionOverlay, rightCaptionParams);
+                    Log.d(TAG, "Right caption overlay added");
+                } catch (Exception e) {
+                    Log.w(TAG, "Right caption overlay failed: " + e.getMessage());
+                    rightCaptionOverlay = null;
+                }
+            }
+        });
+    }
+
+    private void updateCaptionOverlays() {
+        if (leftCaptionOverlay == null && rightCaptionOverlay == null) return;
+        int captionH = (int) (CAPTION_BAR_HEIGHT_DP * getResources().getDisplayMetrics().density);
+
+        if (leftCaptionOverlay != null && leftCaptionParams != null) {
+            Rect leftBounds = splitScreenLayout.getLeftWindowBounds();
+            leftCaptionParams.x = leftBounds.left;
+            leftCaptionParams.y = leftBounds.top;
+            leftCaptionParams.width = leftBounds.width();
+            try {
+                windowManager.updateViewLayout(leftCaptionOverlay, leftCaptionParams);
+            } catch (Exception e) {
+                Log.w(TAG, "Update left caption overlay failed: " + e.getMessage());
+            }
+        }
+
+        if (rightCaptionOverlay != null && rightCaptionParams != null) {
+            Rect rightBounds = splitScreenLayout.getRightWindowBounds();
+            rightCaptionParams.x = rightBounds.left;
+            rightCaptionParams.y = rightBounds.top;
+            rightCaptionParams.width = rightBounds.width();
+            try {
+                windowManager.updateViewLayout(rightCaptionOverlay, rightCaptionParams);
+            } catch (Exception e) {
+                Log.w(TAG, "Update right caption overlay failed: " + e.getMessage());
+            }
+        }
+    }
+
+    private void removeCaptionOverlays() {
+        if (leftCaptionOverlay != null) {
+            try {
+                windowManager.removeView(leftCaptionOverlay);
+            } catch (Exception e) {
+                Log.w(TAG, "Remove left caption overlay failed: " + e.getMessage());
+            }
+            leftCaptionOverlay = null;
+            leftCaptionParams = null;
+        }
+        if (rightCaptionOverlay != null) {
+            try {
+                windowManager.removeView(rightCaptionOverlay);
+            } catch (Exception e) {
+                Log.w(TAG, "Remove right caption overlay failed: " + e.getMessage());
+            }
+            rightCaptionOverlay = null;
+            rightCaptionParams = null;
         }
     }
 
@@ -356,14 +483,12 @@ public class MainActivity extends Activity {
     }
 
     private void showDesktop() {
-        // Remove app list from overlay if present
         if (appListView.getParent() != null) {
             ((ViewGroup) appListView.getParent()).removeView(appListView);
         }
         splitScreenLayout.setVisibility(View.VISIBLE);
         dockView.setHomeMode(true);
 
-        // Verify if apps are running and re-launch if needed
         if (!freeformEnabled || !splitAppsLaunched) {
             launchSplitApps();
             return;
@@ -385,18 +510,19 @@ public class MainActivity extends Activity {
 
         if (needReload) {
             splitAppsLaunched = false;
+            removeCaptionOverlays();
             launchSplitApps();
         } else {
-            // Bring launcher behind split apps so they're visible
-            // Use FLAG_ACTIVITY_REORDER_TO_FRONT in reverse: move launcher to back
             resizeRunningTasks();
             startPositionCheck();
+            addCaptionOverlays();
         }
     }
 
     private void showAppList() {
         splitScreenLayout.setVisibility(View.GONE);
         stopPositionCheck();
+        removeCaptionOverlays();
 
         if (appListView.getParent() == null) {
             contentContainer.addView(appListView, new FrameLayout.LayoutParams(
@@ -406,7 +532,6 @@ public class MainActivity extends Activity {
         }
         dockView.setHomeMode(false);
 
-        // Bring launcher to front so app list is above freeform windows
         showingAppList = true;
         Intent intent = new Intent(this, MainActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);

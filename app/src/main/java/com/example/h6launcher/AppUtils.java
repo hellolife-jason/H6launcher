@@ -166,14 +166,14 @@ public class AppUtils {
 
     /**
      * Resize a running task using hidden API ActivityManager.resizeTask(int, Rect, int).
-     * resizeMode: 1 = RESIZE_MODE_SYSTEM
+     * resizeMode: 3 = RESIZE_MODE_USER_FORCED (most aggressive, forces the resize)
      */
     public static boolean resizeTask(Context context, int taskId, Rect bounds) {
         if (taskId < 0 || bounds == null) return false;
         try {
             ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
             Method method = ActivityManager.class.getMethod("resizeTask", int.class, Rect.class, int.class);
-            method.invoke(am, taskId, bounds, 1); // RESIZE_MODE_SYSTEM = 1
+            method.invoke(am, taskId, bounds, 3); // RESIZE_MODE_USER_FORCED = 3
             Log.d(TAG, "resizeTask: taskId=" + taskId + " bounds=" + bounds);
             return true;
         } catch (Exception e) {

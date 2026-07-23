@@ -200,6 +200,24 @@ public class AppUtils {
     }
 
     /**
+     * Move task to front.
+     */
+    public static boolean moveTaskToFront(Context context, int taskId) {
+        if (taskId < 0) return false;
+        try {
+            ActivityManager am = (ActivityManager) context.getSystemService(Context.ACTIVITY_SERVICE);
+            // moveTaskToFront(int taskId, int flags) - flags: 0 = no animation
+            Method method = ActivityManager.class.getMethod("moveTaskToFront", int.class, int.class);
+            method.invoke(am, taskId, 0);
+            Log.d(TAG, "moveTaskToFront: taskId=" + taskId);
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "moveTaskToFront failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
      * Check if a task is still running.
      */
     public static boolean isTaskRunning(Context context, int taskId) {

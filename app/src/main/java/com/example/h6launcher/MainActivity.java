@@ -252,10 +252,20 @@ public class MainActivity extends Activity {
 
     private void bringSplitAppsToFront() {
         if (!splitAppsLaunched) return;
-        // Refresh task IDs in case they've changed
         refreshTaskIds();
-        // Move tasks to front (they should already be in front, but ensure)
-        // Actually, we just need to ensure they are visible
+
+        // Move tasks to front and resize to current bounds
+        if (leftTaskId >= 0) {
+            AppUtils.moveTaskToFront(this, leftTaskId);
+            Rect bounds = splitScreenLayout.getLeftWindowBounds();
+            AppUtils.resizeTask(this, leftTaskId, bounds);
+        }
+        if (rightTaskId >= 0) {
+            AppUtils.moveTaskToFront(this, rightTaskId);
+            Rect bounds = splitScreenLayout.getRightWindowBounds();
+            AppUtils.resizeTask(this, rightTaskId, bounds);
+        }
+
         addDividerOverlay();
         startPositionCheck();
     }
@@ -493,11 +503,32 @@ public class MainActivity extends Activity {
         splitScreenLayout.setVisibility(View.VISIBLE);
         dockView.setHomeMode(true);
 
-        if (splitAppsLaunched) {
-            // Apps already running, just bring to front and add overlay
-            bringSplitAppsToFront();
-        } else {
+        // Always verify if apps are running and re-launch if needed
+        if (!freeformEnabled || !splitAppsLaunched) {
             launchSplitApps();
+            return;
+        }
+
+        // Check if previously launched apps are still running
+        refreshTaskIds();
+        boolean leftRunning = leftTaskId >= 0 && AppUtils.isTaskRunning(this, leftTaskId);
+        boolean rightRunning = rightTaskId >= 0 && AppUtils.isTaskRunning(this, rightTaskId);
+
+        boolean needReload = false;
+        if (configManager.hasLeftApp() && !leftRunning) {
+            Log.d(TAG, "Left app not running, will re-launch");
+            needReload = true;
+        }
+        if (configManager.hasRightApp() && !rightRunning) {
+            Log.d(TAG, "Right app not running, will re-launch");
+            needReload = true;
+        }
+
+        if (needReload) {
+            splitAppsLaunched = false;
+            launchSplitApps();
+        } else {
+            bringSplitAppsToFront();
         }
     }
 

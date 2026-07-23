@@ -13,6 +13,7 @@ import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -82,9 +83,14 @@ public class AppUtils {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 ActivityOptions options = ActivityOptions.makeBasic();
 
-                // Force the activity into freeform windowing mode
+                // Force the activity into freeform windowing mode (hidden API, use reflection)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    options.setLaunchWindowingMode(WINDOWING_MODE_FREEFORM);
+                    try {
+                        Method method = ActivityOptions.class.getMethod("setLaunchWindowingMode", int.class);
+                        method.invoke(options, WINDOWING_MODE_FREEFORM);
+                    } catch (Exception e) {
+                        Log.w(TAG, "setLaunchWindowingMode reflection failed: " + e.getMessage());
+                    }
                 }
 
                 options.setLaunchBounds(bounds);

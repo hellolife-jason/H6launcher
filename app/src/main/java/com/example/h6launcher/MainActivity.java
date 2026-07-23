@@ -65,13 +65,15 @@ public class MainActivity extends Activity {
                 Log.w(TAG, "Freeform mode NOT available. Apps will launch full-screen.");
                 handler.postDelayed(() -> {
                     Toast.makeText(this,
-                        "自由窗口模式未开启，应用将全屏运行。\n请通过 adb 执行：\nadb shell settings put global enable_freeform_support 1",
+                        "需要开启自由窗口模式，请执行：\n"
+                        + "adb shell settings put global enable_freeform_support 1\n"
+                        + "adb shell settings put global force_resizable_activities 1",
                         Toast.LENGTH_LONG).show();
                 }, 1000);
             }
         } else {
             freeformEnabled = true;
-            Log.d(TAG, "Freeform mode already enabled");
+            Log.d(TAG, "Freeform mode already enabled (both support + force_resize)");
         }
     }
 

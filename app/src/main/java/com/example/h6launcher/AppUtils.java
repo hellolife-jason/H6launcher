@@ -64,6 +64,9 @@ public class AppUtils {
         }
     }
 
+    // WINDOWING_MODE_FREEFORM = 5 (from android.app.WindowConfiguration, hidden API)
+    private static final int WINDOWING_MODE_FREEFORM = 5;
+
     public static boolean launchAppWithBounds(Context context, String packageName, String className, Rect bounds) {
         Log.d(TAG, "launchAppWithBounds: " + packageName + " bounds=" + bounds);
         try {
@@ -74,13 +77,19 @@ public class AppUtils {
 
             Intent intent = new Intent();
             intent.setClassName(packageName, className);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 ActivityOptions options = ActivityOptions.makeBasic();
+
+                // Force the activity into freeform windowing mode
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    options.setLaunchWindowingMode(WINDOWING_MODE_FREEFORM);
+                }
+
                 options.setLaunchBounds(bounds);
                 context.startActivity(intent, options.toBundle());
-                Log.d(TAG, "Launched " + packageName + " with bounds: " + bounds);
+                Log.d(TAG, "Launched " + packageName + " with bounds: " + bounds + " windowingMode=FREEFORM");
                 return true;
             } else {
                 context.startActivity(intent);
@@ -99,7 +108,8 @@ public class AppUtils {
         }
         try {
             int freeform = Settings.Global.getInt(context.getContentResolver(), "enable_freeform_support", 0);
-            return freeform == 1;
+            int forceResize = Settings.Global.getInt(context.getContentResolver(), "force_resizable_activities", 0);
+            return freeform == 1 && forceResize == 1;
         } catch (Exception e) {
             return false;
         }

@@ -201,6 +201,25 @@ public class SplitScreenLayout extends FrameLayout {
                 location[1] + rightWindow.getHeight());
     }
 
+    /**
+     * Safe bounds for launching freeform windows: shrink the inner edge
+     * to leave a clear gap for the divider, preventing window decorations
+     * from overlapping the divider touch area.
+     */
+    public Rect getLeftWindowSafeBounds() {
+        Rect bounds = getLeftWindowBounds();
+        int shrink = dpToPx(8); // shrink right edge to clear divider gap
+        bounds.right -= shrink;
+        return bounds;
+    }
+
+    public Rect getRightWindowSafeBounds() {
+        Rect bounds = getRightWindowBounds();
+        int shrink = dpToPx(8); // shrink left edge to clear divider gap
+        bounds.left += shrink;
+        return bounds;
+    }
+
     private int dpToPx(int dp) {
         return (int) TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, dp,

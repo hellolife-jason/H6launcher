@@ -2,18 +2,14 @@ package com.example.h6launcher;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
-import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
-import android.view.WindowManager;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.GridView;
@@ -43,13 +39,8 @@ public class MainActivity extends Activity {
     private int rightTaskId = -1;
     private boolean splitAppsLaunched = false;
 
-    // Divider overlay
-    private View dividerOverlay;
-    private WindowManager windowManager;
-    private WindowManager.LayoutParams overlayParams;
-    private boolean isDraggingOverlay = false;
-    private float dragStartRawX;
-    private float dragStartRatio;
+    // App list mode flag (to prevent onNewIntent from calling showDesktop)
+    private boolean showingAppList = false;
 
     // Periodic position check to prevent window dragging
     private Runnable positionCheckRunnable;
@@ -60,7 +51,6 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         configManager = H6LauncherApp.getInstance().getConfigManager();
-        windowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
 
         dockView = findViewById(R.id.dock_view);
         splitScreenLayout = findViewById(R.id.split_screen_layout);
@@ -78,6 +68,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (showingAppList) {
+            // FLAG_ACTIVITY_REORDER_TO_FRONT brought us to front; stay in app list mode
+            showingAppList = false;
+            return;
+        }
         if (Intent.ACTION_MAIN.equals(intent.getAction())) {
             showDesktop();
         }
@@ -87,8 +82,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (splitAppsLaunched && dockView.isHomeMode()) {
-            bringSplitAppsToFront();
-            addDividerOverlay();
+            // Ensure split apps are visible and positioned correctly
+            refreshTaskIds();
+            resizeRunningTasks();
             startPositionCheck();
         }
     }
@@ -102,7 +98,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        removeDividerOverlay();
         stopPositionCheck();
     }
 
@@ -125,7 +120,7 @@ public class MainActivity extends Activity {
             }
         } else {
             freeformEnabled = true;
-            Log.d(TAG, "Freeform mode already enabled (both support + force_resize)");
+            Log.d(TAG, "Freeform mode already enabled");
         }
     }
 
@@ -172,10 +167,9 @@ public class MainActivity extends Activity {
 
             if (configManager.hasLeftApp()) {
                 String pkg = configManager.getLeftAppPackage();
-                // Check if already running
                 leftTaskId = AppUtils.findTaskId(this, pkg);
                 if (leftTaskId < 0 || !AppUtils.isTaskRunning(this, leftTaskId)) {
-                    Rect bounds = splitScreenLayout.getLeftWindowBounds();
+                    Rect bounds = splitScreenLayout.getLeftWindowSafeBounds();
                     Log.d(TAG, "Launching left app: " + pkg + " bounds=" + bounds);
                     if (bounds.width() > 0 && bounds.height() > 0) {
                         AppUtils.launchAppWithBounds(this, pkg, configManager.getLeftAppClass(), bounds);
@@ -183,7 +177,7 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     Log.d(TAG, "Left app already running, taskId=" + leftTaskId);
-                    resizeTaskToBounds(leftTaskId, splitScreenLayout.getLeftWindowBounds());
+                    resizeTaskToBounds(leftTaskId, splitScreenLayout.getLeftWindowSafeBounds());
                 }
             }
 
@@ -191,7 +185,7 @@ public class MainActivity extends Activity {
                 String pkg = configManager.getRightAppPackage();
                 rightTaskId = AppUtils.findTaskId(this, pkg);
                 if (rightTaskId < 0 || !AppUtils.isTaskRunning(this, rightTaskId)) {
-                    Rect bounds = splitScreenLayout.getRightWindowBounds();
+                    Rect bounds = splitScreenLayout.getRightWindowSafeBounds();
                     Log.d(TAG, "Launching right app: " + pkg + " bounds=" + bounds);
                     if (bounds.width() > 0 && bounds.height() > 0) {
                         AppUtils.launchAppWithBounds(this, pkg, configManager.getRightAppClass(), bounds);
@@ -199,21 +193,18 @@ public class MainActivity extends Activity {
                     }
                 } else {
                     Log.d(TAG, "Right app already running, taskId=" + rightTaskId);
-                    resizeTaskToBounds(rightTaskId, splitScreenLayout.getRightWindowBounds());
+                    resizeTaskToBounds(rightTaskId, splitScreenLayout.getRightWindowSafeBounds());
                 }
             }
 
             if (launchedAny) {
-                // Give tasks time to start, then refresh task IDs
                 handler.postDelayed(() -> {
                     refreshTaskIds();
                     splitAppsLaunched = true;
-                    addDividerOverlay();
                     startPositionCheck();
                 }, 800);
             } else {
                 splitAppsLaunched = true;
-                addDividerOverlay();
                 startPositionCheck();
             }
         }, 300);
@@ -226,7 +217,6 @@ public class MainActivity extends Activity {
         if (configManager.hasRightApp()) {
             rightTaskId = AppUtils.findTaskId(this, configManager.getRightAppPackage());
         }
-        Log.d(TAG, "Task IDs refreshed: left=" + leftTaskId + " right=" + rightTaskId);
     }
 
     private void resizeTaskToBounds(int taskId, Rect bounds) {
@@ -239,143 +229,12 @@ public class MainActivity extends Activity {
         handler.postDelayed(() -> {
             refreshTaskIds();
             if (leftTaskId >= 0) {
-                Rect bounds = splitScreenLayout.getLeftWindowBounds();
-                AppUtils.resizeTask(this, leftTaskId, bounds);
+                AppUtils.resizeTask(this, leftTaskId, splitScreenLayout.getLeftWindowSafeBounds());
             }
             if (rightTaskId >= 0) {
-                Rect bounds = splitScreenLayout.getRightWindowBounds();
-                AppUtils.resizeTask(this, rightTaskId, bounds);
+                AppUtils.resizeTask(this, rightTaskId, splitScreenLayout.getRightWindowSafeBounds());
             }
-            updateDividerOverlay();
         }, 100);
-    }
-
-    private void bringSplitAppsToFront() {
-        if (!splitAppsLaunched) return;
-        refreshTaskIds();
-
-        // Move tasks to front and resize to current bounds
-        if (leftTaskId >= 0) {
-            AppUtils.moveTaskToFront(this, leftTaskId);
-            Rect bounds = splitScreenLayout.getLeftWindowBounds();
-            AppUtils.resizeTask(this, leftTaskId, bounds);
-        }
-        if (rightTaskId >= 0) {
-            AppUtils.moveTaskToFront(this, rightTaskId);
-            Rect bounds = splitScreenLayout.getRightWindowBounds();
-            AppUtils.resizeTask(this, rightTaskId, bounds);
-        }
-
-        addDividerOverlay();
-        startPositionCheck();
-    }
-
-    // ==================== Divider Overlay ====================
-
-    private void addDividerOverlay() {
-        if (dividerOverlay != null) return;
-        if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
-
-        splitScreenLayout.post(() -> {
-            Rect dividerRect = splitScreenLayout.getDividerScreenRect();
-            if (dividerRect.width() <= 0 || dividerRect.height() <= 0) return;
-
-            dividerOverlay = new View(this);
-            dividerOverlay.setBackgroundColor(0x00000000); // fully transparent
-
-            overlayParams = new WindowManager.LayoutParams(
-                    dividerRect.width(),
-                    dividerRect.height(),
-                    dividerRect.left,
-                    dividerRect.top,
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                            | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                            | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                    PixelFormat.TRANSLUCENT
-            );
-            overlayParams.gravity = Gravity.TOP | Gravity.LEFT;
-
-            dividerOverlay.setOnTouchListener((v, event) -> {
-                return handleOverlayTouch(event);
-            });
-
-            try {
-                windowManager.addView(dividerOverlay, overlayParams);
-                Log.d(TAG, "Divider overlay added at " + dividerRect);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to add divider overlay: " + e.getMessage());
-                dividerOverlay = null;
-            }
-        });
-    }
-
-    private void updateDividerOverlay() {
-        if (dividerOverlay == null || overlayParams == null) return;
-        splitScreenLayout.post(() -> {
-            Rect dividerRect = splitScreenLayout.getDividerScreenRect();
-            if (dividerRect.width() <= 0 || dividerRect.height() <= 0) return;
-            overlayParams.x = dividerRect.left;
-            overlayParams.y = dividerRect.top;
-            overlayParams.width = dividerRect.width();
-            overlayParams.height = dividerRect.height();
-            try {
-                windowManager.updateViewLayout(dividerOverlay, overlayParams);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to update divider overlay: " + e.getMessage());
-            }
-        });
-    }
-
-    private void removeDividerOverlay() {
-        if (dividerOverlay != null) {
-            try {
-                windowManager.removeView(dividerOverlay);
-            } catch (Exception e) {
-                Log.w(TAG, "Failed to remove divider overlay: " + e.getMessage());
-            }
-            dividerOverlay = null;
-            overlayParams = null;
-        }
-    }
-
-    private boolean handleOverlayTouch(MotionEvent event) {
-        float rawX = event.getRawX();
-
-        switch (event.getAction()) {
-            case MotionEvent.ACTION_DOWN:
-                isDraggingOverlay = true;
-                dragStartRawX = rawX;
-                dragStartRatio = splitScreenLayout.getRatio();
-                return true;
-
-            case MotionEvent.ACTION_MOVE:
-                if (isDraggingOverlay) {
-                    float deltaX = rawX - dragStartRawX;
-                    int gapPx = splitScreenLayout.getGapPx();
-                    int marginPx = splitScreenLayout.getMarginPx();
-                    int availableWidth = splitScreenLayout.getWidth() - marginPx * 2 - gapPx;
-                    if (availableWidth > 0) {
-                        float deltaRatio = deltaX / availableWidth;
-                        float newRatio = dragStartRatio + deltaRatio;
-                        newRatio = Math.max(0.2f, Math.min(0.8f, newRatio));
-                        splitScreenLayout.setRatio(newRatio);
-                        updateDividerOverlay();
-                    }
-                    return true;
-                }
-                break;
-
-            case MotionEvent.ACTION_UP:
-            case MotionEvent.ACTION_CANCEL:
-                if (isDraggingOverlay) {
-                    isDraggingOverlay = false;
-                    resizeRunningTasks();
-                    return true;
-                }
-                break;
-        }
-        return false;
     }
 
     // ==================== Position Check (Prevent Window Dragging) ====================
@@ -388,12 +247,12 @@ public class MainActivity extends Activity {
                 if (splitScreenLayout.getVisibility() != View.VISIBLE) return;
                 refreshTaskIds();
                 if (leftTaskId >= 0) {
-                    Rect bounds = splitScreenLayout.getLeftWindowBounds();
-                    AppUtils.resizeTask(MainActivity.this, leftTaskId, bounds);
+                    AppUtils.resizeTask(MainActivity.this, leftTaskId,
+                            splitScreenLayout.getLeftWindowSafeBounds());
                 }
                 if (rightTaskId >= 0) {
-                    Rect bounds = splitScreenLayout.getRightWindowBounds();
-                    AppUtils.resizeTask(MainActivity.this, rightTaskId, bounds);
+                    AppUtils.resizeTask(MainActivity.this, rightTaskId,
+                            splitScreenLayout.getRightWindowSafeBounds());
                 }
                 handler.postDelayed(this, 500);
             }
@@ -497,19 +356,19 @@ public class MainActivity extends Activity {
     }
 
     private void showDesktop() {
+        // Remove app list from overlay if present
         if (appListView.getParent() != null) {
             ((ViewGroup) appListView.getParent()).removeView(appListView);
         }
         splitScreenLayout.setVisibility(View.VISIBLE);
         dockView.setHomeMode(true);
 
-        // Always verify if apps are running and re-launch if needed
+        // Verify if apps are running and re-launch if needed
         if (!freeformEnabled || !splitAppsLaunched) {
             launchSplitApps();
             return;
         }
 
-        // Check if previously launched apps are still running
         refreshTaskIds();
         boolean leftRunning = leftTaskId >= 0 && AppUtils.isTaskRunning(this, leftTaskId);
         boolean rightRunning = rightTaskId >= 0 && AppUtils.isTaskRunning(this, rightTaskId);
@@ -528,25 +387,16 @@ public class MainActivity extends Activity {
             splitAppsLaunched = false;
             launchSplitApps();
         } else {
-            bringSplitAppsToFront();
+            // Bring launcher behind split apps so they're visible
+            // Use FLAG_ACTIVITY_REORDER_TO_FRONT in reverse: move launcher to back
+            resizeRunningTasks();
+            startPositionCheck();
         }
     }
 
     private void showAppList() {
         splitScreenLayout.setVisibility(View.GONE);
-        removeDividerOverlay();
         stopPositionCheck();
-
-        // Move split apps to background so app list is visible
-        if (splitAppsLaunched) {
-            refreshTaskIds();
-            if (leftTaskId >= 0) {
-                AppUtils.moveTaskToBack(this, leftTaskId);
-            }
-            if (rightTaskId >= 0) {
-                AppUtils.moveTaskToBack(this, rightTaskId);
-            }
-        }
 
         if (appListView.getParent() == null) {
             contentContainer.addView(appListView, new FrameLayout.LayoutParams(
@@ -555,6 +405,12 @@ public class MainActivity extends Activity {
             ));
         }
         dockView.setHomeMode(false);
+
+        // Bring launcher to front so app list is above freeform windows
+        showingAppList = true;
+        Intent intent = new Intent(this, MainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        startActivity(intent);
     }
 
     private class AppListAdapter extends BaseAdapter {
